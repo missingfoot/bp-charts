@@ -1,0 +1,813 @@
+import React, { useState } from 'react';
+import { ComposedChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, ReferenceLine, ReferenceArea, BarChart, Bar, Cell, ScatterChart, Scatter, PieChart, Pie } from 'recharts';
+
+// Blood pressure data
+const rawData = [
+  // December 24
+  { date: '2025-12-24', time: '10:32', sbp: 114, dbp: 69, hr: 81 },
+  { date: '2025-12-24', time: '10:36', sbp: 113, dbp: 69, hr: 75 },
+  { date: '2025-12-24', time: '13:03', sbp: 141, dbp: 82, hr: 81 },
+  { date: '2025-12-24', time: '14:13', sbp: 118, dbp: 71, hr: 95 },
+  { date: '2025-12-24', time: '16:28', sbp: 121, dbp: 71, hr: 81 },
+  { date: '2025-12-24', time: '16:49', sbp: 123, dbp: 72, hr: 76 },
+  { date: '2025-12-24', time: '16:58', sbp: 124, dbp: 72, hr: 76 },
+  { date: '2025-12-24', time: '17:20', sbp: 130, dbp: 74, hr: 77 },
+  { date: '2025-12-24', time: '17:32', sbp: 129, dbp: 75, hr: 73 },
+  { date: '2025-12-24', time: '17:41', sbp: 131, dbp: 76, hr: 69 },
+  { date: '2025-12-24', time: '17:49', sbp: 133, dbp: 77, hr: 70 },
+  { date: '2025-12-24', time: '18:08', sbp: 134, dbp: 77, hr: 63 },
+  { date: '2025-12-24', time: '18:16', sbp: 130, dbp: 75, hr: 70 },
+  { date: '2025-12-24', time: '18:24', sbp: 136, dbp: 79, hr: 70 },
+  { date: '2025-12-24', time: '18:32', sbp: 141, dbp: 82, hr: 75 },
+  { date: '2025-12-24', time: '18:40', sbp: 138, dbp: 80, hr: 76 },
+  { date: '2025-12-24', time: '19:09', sbp: 127, dbp: 77, hr: 100 },
+  { date: '2025-12-24', time: '19:18', sbp: 120, dbp: 74, hr: 99 },
+  { date: '2025-12-24', time: '19:55', sbp: 125, dbp: 73, hr: 92 },
+  { date: '2025-12-24', time: '20:03', sbp: 115, dbp: 68, hr: 90 },
+  { date: '2025-12-24', time: '21:41', sbp: 114, dbp: 66, hr: 71 },
+  { date: '2025-12-24', time: '21:52', sbp: 126, dbp: 75, hr: 75 },
+  { date: '2025-12-24', time: '22:01', sbp: 123, dbp: 73, hr: 73 },
+  { date: '2025-12-24', time: '22:11', sbp: 135, dbp: 80, hr: 75 },
+  { date: '2025-12-24', time: '22:19', sbp: 129, dbp: 75, hr: 74 },
+  { date: '2025-12-24', time: '22:33', sbp: 114, dbp: 71, hr: 102 },
+  { date: '2025-12-24', time: '23:18', sbp: 128, dbp: 74, hr: 76 },
+  { date: '2025-12-24', time: '23:27', sbp: 127, dbp: 74, hr: 75 },
+  { date: '2025-12-24', time: '23:35', sbp: 124, dbp: 72, hr: 86 },
+  { date: '2025-12-24', time: '23:43', sbp: 131, dbp: 77, hr: 76 },
+  // December 25
+  { date: '2025-12-25', time: '00:36', sbp: 119, dbp: 71, hr: 77 },
+  { date: '2025-12-25', time: '01:17', sbp: 120, dbp: 70, hr: 77 },
+  { date: '2025-12-25', time: '01:57', sbp: 146, dbp: 83, hr: 76 },
+  { date: '2025-12-25', time: '02:05', sbp: 137, dbp: 77, hr: 69 },
+  { date: '2025-12-25', time: '02:13', sbp: 124, dbp: 72, hr: 75 },
+  { date: '2025-12-25', time: '02:53', sbp: 130, dbp: 75, hr: 69 },
+  { date: '2025-12-25', time: '03:33', sbp: 128, dbp: 73, hr: 70 },
+  { date: '2025-12-25', time: '04:13', sbp: 129, dbp: 75, hr: 78 },
+  { date: '2025-12-25', time: '04:56', sbp: 135, dbp: 77, hr: 80 },
+  { date: '2025-12-25', time: '05:36', sbp: 131, dbp: 76, hr: 73 },
+  { date: '2025-12-25', time: '06:18', sbp: 120, dbp: 72, hr: 93 },
+  { date: '2025-12-25', time: '06:26', sbp: 119, dbp: 73, hr: 89 },
+  { date: '2025-12-25', time: '06:34', sbp: 116, dbp: 71, hr: 91 },
+  { date: '2025-12-25', time: '06:42', sbp: 129, dbp: 78, hr: 90 },
+  { date: '2025-12-25', time: '07:30', sbp: 115, dbp: 69, hr: 79 },
+  { date: '2025-12-25', time: '07:32', sbp: 131, dbp: 77, hr: 81 },
+  { date: '2025-12-25', time: '08:09', sbp: 127, dbp: 77, hr: 91 },
+  { date: '2025-12-25', time: '08:31', sbp: 119, dbp: 72, hr: 94 },
+  { date: '2025-12-25', time: '08:58', sbp: 125, dbp: 73, hr: 108 },
+  { date: '2025-12-25', time: '09:31', sbp: 130, dbp: 78, hr: 94 },
+  { date: '2025-12-25', time: '10:24', sbp: 120, dbp: 74, hr: 89 },
+  { date: '2025-12-25', time: '12:57', sbp: 131, dbp: 81, hr: 92 },
+  { date: '2025-12-25', time: '13:10', sbp: 123, dbp: 75, hr: 99 },
+  { date: '2025-12-25', time: '13:18', sbp: 118, dbp: 71, hr: 90 },
+  { date: '2025-12-25', time: '13:36', sbp: 120, dbp: 70, hr: 99 },
+  { date: '2025-12-25', time: '13:49', sbp: 126, dbp: 76, hr: 87 },
+  { date: '2025-12-25', time: '15:08', sbp: 115, dbp: 68, hr: 82 },
+  { date: '2025-12-25', time: '15:16', sbp: 126, dbp: 75, hr: 87 },
+  { date: '2025-12-25', time: '15:28', sbp: 122, dbp: 71, hr: 77 },
+  { date: '2025-12-25', time: '15:36', sbp: 124, dbp: 74, hr: 74 },
+  { date: '2025-12-25', time: '15:44', sbp: 124, dbp: 73, hr: 81 },
+  { date: '2025-12-25', time: '15:53', sbp: 130, dbp: 77, hr: 82 },
+  { date: '2025-12-25', time: '16:01', sbp: 124, dbp: 72, hr: 85 },
+  { date: '2025-12-25', time: '16:09', sbp: 121, dbp: 70, hr: 82 },
+  { date: '2025-12-25', time: '16:17', sbp: 127, dbp: 74, hr: 85 },
+  { date: '2025-12-25', time: '16:25', sbp: 127, dbp: 74, hr: 80 },
+  { date: '2025-12-25', time: '16:33', sbp: 127, dbp: 74, hr: 80 },
+  { date: '2025-12-25', time: '16:44', sbp: 143, dbp: 80, hr: 67 },
+  { date: '2025-12-25', time: '16:47', sbp: 122, dbp: 74, hr: 81 },
+  { date: '2025-12-25', time: '17:27', sbp: 141, dbp: 80, hr: 78 },
+  { date: '2025-12-25', time: '17:35', sbp: 136, dbp: 79, hr: 78 },
+  { date: '2025-12-25', time: '17:43', sbp: 139, dbp: 82, hr: 80 },
+  { date: '2025-12-25', time: '18:53', sbp: 123, dbp: 77, hr: 98 },
+  { date: '2025-12-25', time: '19:01', sbp: 122, dbp: 74, hr: 98 },
+  { date: '2025-12-25', time: '19:09', sbp: 124, dbp: 76, hr: 108 },
+  { date: '2025-12-25', time: '19:52', sbp: 120, dbp: 70, hr: 86 },
+  { date: '2025-12-25', time: '20:02', sbp: 129, dbp: 76, hr: 93 },
+  { date: '2025-12-25', time: '22:31', sbp: 124, dbp: 72, hr: 80 },
+  { date: '2025-12-25', time: '22:39', sbp: 127, dbp: 74, hr: 83 },
+  { date: '2025-12-25', time: '22:48', sbp: 123, dbp: 71, hr: 83 },
+  { date: '2025-12-25', time: '23:01', sbp: 116, dbp: 70, hr: 109 },
+  { date: '2025-12-25', time: '23:36', sbp: 117, dbp: 70, hr: 99 },
+  { date: '2025-12-25', time: '23:45', sbp: 135, dbp: 77, hr: 80 },
+  // December 26
+  { date: '2025-12-26', time: '00:31', sbp: 124, dbp: 71, hr: 88 },
+  { date: '2025-12-26', time: '01:11', sbp: 125, dbp: 73, hr: 79 },
+  { date: '2025-12-26', time: '01:57', sbp: 115, dbp: 66, hr: 76 },
+  { date: '2025-12-26', time: '02:44', sbp: 118, dbp: 68, hr: 81 },
+  { date: '2025-12-26', time: '03:24', sbp: 132, dbp: 76, hr: 73 },
+  { date: '2025-12-26', time: '04:16', sbp: 123, dbp: 70, hr: 80 },
+  { date: '2025-12-26', time: '04:56', sbp: 127, dbp: 73, hr: 77 },
+  { date: '2025-12-26', time: '05:04', sbp: 124, dbp: 71, hr: 81 },
+  { date: '2025-12-26', time: '05:16', sbp: 122, dbp: 71, hr: 86 },
+  { date: '2025-12-26', time: '06:20', sbp: 122, dbp: 72, hr: 83 },
+  { date: '2025-12-26', time: '07:25', sbp: 121, dbp: 73, hr: 83 },
+  { date: '2025-12-26', time: '07:31', sbp: 129, dbp: 79, hr: 77 },
+  { date: '2025-12-26', time: '08:12', sbp: 116, dbp: 71, hr: 89 },
+  { date: '2025-12-26', time: '09:14', sbp: 123, dbp: 75, hr: 89 },
+  { date: '2025-12-26', time: '09:59', sbp: 129, dbp: 74, hr: 111 },
+  { date: '2025-12-26', time: '10:33', sbp: 125, dbp: 75, hr: 93 },
+  { date: '2025-12-26', time: '10:41', sbp: 119, dbp: 70, hr: 87 },
+  { date: '2025-12-26', time: '11:34', sbp: 121, dbp: 71, hr: 84 },
+  { date: '2025-12-26', time: '11:55', sbp: 117, dbp: 71, hr: 82 },
+  { date: '2025-12-26', time: '12:03', sbp: 122, dbp: 74, hr: 82 },
+  { date: '2025-12-26', time: '12:11', sbp: 133, dbp: 77, hr: 63 },
+  { date: '2025-12-26', time: '13:00', sbp: 128, dbp: 77, hr: 82 },
+  { date: '2025-12-26', time: '13:10', sbp: 130, dbp: 77, hr: 67 },
+  { date: '2025-12-26', time: '13:18', sbp: 147, dbp: 84, hr: 69 },
+  { date: '2025-12-26', time: '13:26', sbp: 134, dbp: 79, hr: 71 },
+  { date: '2025-12-26', time: '13:34', sbp: 140, dbp: 81, hr: 74 },
+  { date: '2025-12-26', time: '13:58', sbp: 151, dbp: 89, hr: 76 },
+  { date: '2025-12-26', time: '14:10', sbp: 150, dbp: 84, hr: 68 },
+  { date: '2025-12-26', time: '14:34', sbp: 128, dbp: 77, hr: 89 },
+  { date: '2025-12-26', time: '15:07', sbp: 139, dbp: 83, hr: 92 },
+  { date: '2025-12-26', time: '16:39', sbp: 117, dbp: 69, hr: 90 },
+  { date: '2025-12-26', time: '16:41', sbp: 100, dbp: 58, hr: 94 },
+  { date: '2025-12-26', time: '16:43', sbp: 103, dbp: 60, hr: 92 },
+  { date: '2025-12-26', time: '17:22', sbp: 123, dbp: 71, hr: 77 },
+  { date: '2025-12-26', time: '17:30', sbp: 123, dbp: 72, hr: 75 },
+  { date: '2025-12-26', time: '18:12', sbp: 124, dbp: 73, hr: 70 },
+  { date: '2025-12-26', time: '18:19', sbp: 140, dbp: 81, hr: 71 },
+  { date: '2025-12-26', time: '18:59', sbp: 147, dbp: 84, hr: 71 },
+  { date: '2025-12-26', time: '19:07', sbp: 136, dbp: 78, hr: 75 },
+  { date: '2025-12-26', time: '20:04', sbp: 127, dbp: 78, hr: 89 },
+  { date: '2025-12-26', time: '20:12', sbp: 130, dbp: 82, hr: 98 },
+  { date: '2025-12-26', time: '20:41', sbp: 133, dbp: 76, hr: 90 },
+  { date: '2025-12-26', time: '21:32', sbp: 131, dbp: 77, hr: 80 },
+  { date: '2025-12-26', time: '21:41', sbp: 133, dbp: 77, hr: 80 },
+  { date: '2025-12-26', time: '21:49', sbp: 131, dbp: 76, hr: 79 },
+  { date: '2025-12-26', time: '21:56', sbp: 140, dbp: 79, hr: 81 },
+  { date: '2025-12-26', time: '22:33', sbp: 133, dbp: 77, hr: 80 },
+  { date: '2025-12-26', time: '22:43', sbp: 138, dbp: 79, hr: 70 },
+  { date: '2025-12-26', time: '22:51', sbp: 137, dbp: 79, hr: 71 },
+  { date: '2025-12-26', time: '22:59', sbp: 130, dbp: 76, hr: 73 },
+  { date: '2025-12-26', time: '23:07', sbp: 136, dbp: 79, hr: 77 },
+  { date: '2025-12-26', time: '23:19', sbp: 123, dbp: 76, hr: 99 },
+  { date: '2025-12-26', time: '23:52', sbp: 129, dbp: 78, hr: 88 },
+  { date: '2025-12-26', time: '23:59', sbp: 137, dbp: 77, hr: 71 },
+  // December 27
+  { date: '2025-12-27', time: '00:39', sbp: 131, dbp: 75, hr: 72 },
+  { date: '2025-12-27', time: '01:19', sbp: 129, dbp: 76, hr: 78 },
+  { date: '2025-12-27', time: '01:59', sbp: 131, dbp: 75, hr: 77 },
+  { date: '2025-12-27', time: '02:39', sbp: 125, dbp: 74, hr: 68 },
+  { date: '2025-12-27', time: '03:19', sbp: 136, dbp: 80, hr: 67 },
+  { date: '2025-12-27', time: '03:59', sbp: 134, dbp: 77, hr: 69 },
+  { date: '2025-12-27', time: '04:39', sbp: 124, dbp: 72, hr: 74 },
+  { date: '2025-12-27', time: '05:19', sbp: 121, dbp: 70, hr: 66 },
+  { date: '2025-12-27', time: '06:00', sbp: 124, dbp: 71, hr: 66 },
+  { date: '2025-12-27', time: '08:01', sbp: 127, dbp: 79, hr: 96 },
+  { date: '2025-12-27', time: '19:08', sbp: 131, dbp: 74, hr: 85 },
+  { date: '2025-12-27', time: '19:35', sbp: 141, dbp: 75, hr: 83 },
+  { date: '2025-12-27', time: '19:43', sbp: 138, dbp: 75, hr: 86 },
+  { date: '2025-12-27', time: '20:29', sbp: 151, dbp: 83, hr: 70 },
+  { date: '2025-12-27', time: '20:38', sbp: 144, dbp: 79, hr: 74 },
+  { date: '2025-12-27', time: '20:48', sbp: 139, dbp: 77, hr: 75 },
+  { date: '2025-12-27', time: '21:37', sbp: 134, dbp: 74, hr: 80 },
+  { date: '2025-12-27', time: '21:46', sbp: 151, dbp: 81, hr: 77 },
+  { date: '2025-12-27', time: '21:56', sbp: 160, dbp: 88, hr: 81 },
+  { date: '2025-12-27', time: '22:04', sbp: 154, dbp: 83, hr: 79 },
+  { date: '2025-12-27', time: '23:00', sbp: 131, dbp: 74, hr: 99 },
+  { date: '2025-12-27', time: '23:09', sbp: 156, dbp: 83, hr: 76 },
+  { date: '2025-12-27', time: '23:19', sbp: 145, dbp: 80, hr: 77 },
+  { date: '2025-12-27', time: '23:27', sbp: 147, dbp: 81, hr: 84 },
+  // December 28
+  { date: '2025-12-28', time: '00:07', sbp: 136, dbp: 74, hr: 85 },
+  { date: '2025-12-28', time: '00:47', sbp: 132, dbp: 72, hr: 77 },
+  { date: '2025-12-28', time: '01:27', sbp: 134, dbp: 75, hr: 80 },
+  { date: '2025-12-28', time: '02:07', sbp: 141, dbp: 78, hr: 76 },
+  { date: '2025-12-28', time: '02:47', sbp: 139, dbp: 77, hr: 79 },
+  { date: '2025-12-28', time: '03:27', sbp: 141, dbp: 77, hr: 75 },
+  { date: '2025-12-28', time: '04:10', sbp: 134, dbp: 72, hr: 68 },
+  { date: '2025-12-28', time: '04:51', sbp: 133, dbp: 72, hr: 72 },
+  { date: '2025-12-28', time: '05:36', sbp: 135, dbp: 74, hr: 69 },
+  { date: '2025-12-28', time: '06:17', sbp: 145, dbp: 79, hr: 73 },
+  { date: '2025-12-28', time: '06:57', sbp: 138, dbp: 73, hr: 70 },
+  { date: '2025-12-28', time: '08:00', sbp: 130, dbp: 73, hr: 79 },
+  { date: '2025-12-28', time: '08:09', sbp: 137, dbp: 77, hr: 80 },
+  { date: '2025-12-28', time: '08:13', sbp: 134, dbp: 78, hr: 78 },
+  { date: '2025-12-28', time: '09:01', sbp: 138, dbp: 78, hr: 94 },
+  { date: '2025-12-28', time: '09:35', sbp: 134, dbp: 74, hr: 108 },
+  { date: '2025-12-28', time: '10:05', sbp: 135, dbp: 77, hr: 94 },
+  { date: '2025-12-28', time: '10:13', sbp: 131, dbp: 74, hr: 90 },
+  { date: '2025-12-28', time: '11:10', sbp: 134, dbp: 76, hr: 82 },
+  { date: '2025-12-28', time: '11:18', sbp: 126, dbp: 69, hr: 81 },
+  { date: '2025-12-28', time: '12:40', sbp: 144, dbp: 76, hr: 77 },
+  { date: '2025-12-28', time: '12:49', sbp: 143, dbp: 78, hr: 80 },
+  { date: '2025-12-28', time: '13:04', sbp: 143, dbp: 78, hr: 88 },
+  { date: '2025-12-28', time: '15:31', sbp: 126, dbp: 71, hr: 73 },
+  { date: '2025-12-28', time: '15:42', sbp: 140, dbp: 77, hr: 74 },
+  { date: '2025-12-28', time: '16:13', sbp: 129, dbp: 71, hr: 62 },
+  { date: '2025-12-28', time: '16:25', sbp: 134, dbp: 74, hr: 65 },
+  // December 30
+  { date: '2025-12-30', time: '10:19', sbp: 110, dbp: 56, hr: 80 },
+  { date: '2025-12-30', time: '16:28', sbp: 144, dbp: 82, hr: 63 },
+  { date: '2025-12-30', time: '16:34', sbp: 143, dbp: 83, hr: 67 },
+  // December 31
+  { date: '2025-12-31', time: '07:46', sbp: 134, dbp: 82, hr: 68 },
+  { date: '2025-12-31', time: '16:52', sbp: 173, dbp: 93, hr: 59 },
+  // January 2026
+  { date: '2026-01-01', time: '07:53', sbp: 127, dbp: 73, hr: 81 },
+  { date: '2026-01-01', time: '16:34', sbp: 146, dbp: 80, hr: 65 },
+  { date: '2026-01-02', time: '08:05', sbp: 139, dbp: 81, hr: 67 },
+  { date: '2026-01-02', time: '18:52', sbp: 136, dbp: 79, hr: 75 },
+  { date: '2026-01-03', time: '06:36', sbp: 161, dbp: 87, hr: 65 },
+  { date: '2026-01-03', time: '06:50', sbp: 158, dbp: 89, hr: 67 },
+  { date: '2026-01-03', time: '18:52', sbp: 143, dbp: 80, hr: 77 },
+];
+
+// Process data
+const processData = (data) => {
+  return data.map((reading, index) => {
+    const [hours, minutes] = reading.time.split(':').map(Number);
+    const isNight = hours >= 22 || hours < 7;
+    const isMorning = hours >= 6 && hours < 10;
+    const timestamp = new Date(`${reading.date}T${reading.time}:00`).getTime();
+    const pulsePressure = reading.sbp - reading.dbp;
+    
+    return {
+      ...reading,
+      index,
+      timestamp,
+      isNight,
+      isMorning,
+      pulsePressure,
+      hour: hours,
+    };
+  });
+};
+
+const chartData = processData(rawData);
+
+// CKD-specific calculations
+const calculateCKDMetrics = (data) => {
+  // BP categories for CKD (stricter thresholds)
+  const ckdTarget = 130; // Systolic target for CKD
+  const ckdDiastolicTarget = 80;
+  
+  const aboveTarget = data.filter(d => d.sbp >= ckdTarget || d.dbp >= ckdDiastolicTarget).length;
+  const atTarget = data.filter(d => d.sbp < ckdTarget && d.dbp < ckdDiastolicTarget).length;
+  
+  // Variability (ARV - Average Real Variability)
+  let sbpChanges = [];
+  for (let i = 1; i < data.length; i++) {
+    sbpChanges.push(Math.abs(data[i].sbp - data[i-1].sbp));
+  }
+  const arv = sbpChanges.reduce((a, b) => a + b, 0) / sbpChanges.length;
+  
+  // Standard deviation
+  const meanSbp = data.reduce((a, b) => a + b.sbp, 0) / data.length;
+  const variance = data.reduce((a, b) => a + Math.pow(b.sbp - meanSbp, 2), 0) / data.length;
+  const sd = Math.sqrt(variance);
+  
+  // Pulse pressure (indicator of arterial stiffness)
+  const avgPulsePressure = data.reduce((a, b) => a + b.pulsePressure, 0) / data.length;
+  
+  // Night-time dipping
+  const daytime = data.filter(d => !d.isNight);
+  const nighttime = data.filter(d => d.isNight);
+  const dayMean = daytime.reduce((a, b) => a + b.sbp, 0) / daytime.length;
+  const nightMean = nighttime.reduce((a, b) => a + b.sbp, 0) / nighttime.length;
+  const dipPercent = ((dayMean - nightMean) / dayMean) * 100;
+  
+  // Morning surge (first 2 hours after waking vs lowest night reading)
+  const morningReadings = data.filter(d => d.isMorning);
+  const nightReadings = data.filter(d => d.isNight);
+  const morningAvg = morningReadings.length ? morningReadings.reduce((a, b) => a + b.sbp, 0) / morningReadings.length : 0;
+  const lowestNight = nightReadings.length ? Math.min(...nightReadings.map(d => d.sbp)) : 0;
+  const morningSurge = morningAvg - lowestNight;
+  
+  // Readings above 140 and 160
+  const above140 = data.filter(d => d.sbp >= 140).length;
+  const above160 = data.filter(d => d.sbp >= 160).length;
+  
+  return {
+    aboveTarget,
+    atTarget,
+    percentAtTarget: Math.round((atTarget / data.length) * 100),
+    arv: Math.round(arv * 10) / 10,
+    sd: Math.round(sd * 10) / 10,
+    avgPulsePressure: Math.round(avgPulsePressure),
+    dipPercent: Math.round(dipPercent * 10) / 10,
+    morningSurge: Math.round(morningSurge),
+    above140,
+    above160,
+    meanSbp: Math.round(meanSbp),
+    dayMean: Math.round(dayMean),
+    nightMean: Math.round(nightMean),
+  };
+};
+
+const metrics = calculateCKDMetrics(chartData);
+
+// Hourly averages
+const hourlyData = [];
+for (let h = 0; h < 24; h++) {
+  const hourReadings = chartData.filter(d => d.hour === h);
+  if (hourReadings.length > 0) {
+    hourlyData.push({
+      hour: h,
+      hourLabel: `${h.toString().padStart(2, '0')}:00`,
+      avgSbp: Math.round(hourReadings.reduce((a, b) => a + b.sbp, 0) / hourReadings.length),
+      avgDbp: Math.round(hourReadings.reduce((a, b) => a + b.dbp, 0) / hourReadings.length),
+      count: hourReadings.length,
+      isNight: h >= 22 || h < 7,
+    });
+  }
+}
+
+// Daily variability
+const dailyData = [];
+const dates = [...new Set(chartData.map(d => d.date))];
+dates.forEach(date => {
+  const dayReadings = chartData.filter(d => d.date === date);
+  if (dayReadings.length > 0) {
+    const maxSbp = Math.max(...dayReadings.map(d => d.sbp));
+    const minSbp = Math.min(...dayReadings.map(d => d.sbp));
+    const avgSbp = Math.round(dayReadings.reduce((a, b) => a + b.sbp, 0) / dayReadings.length);
+    dailyData.push({
+      date: date.slice(5),
+      maxSbp,
+      minSbp,
+      avgSbp,
+      range: maxSbp - minSbp,
+      count: dayReadings.length,
+    });
+  }
+});
+
+// BP distribution for pie chart
+const bpDistribution = [
+  { name: 'Optimal (<120)', value: chartData.filter(d => d.sbp < 120).length, color: '#22c55e' },
+  { name: 'Normal (120-129)', value: chartData.filter(d => d.sbp >= 120 && d.sbp < 130).length, color: '#84cc16' },
+  { name: 'High Normal (130-139)', value: chartData.filter(d => d.sbp >= 130 && d.sbp < 140).length, color: '#eab308' },
+  { name: 'Grade 1 HTN (140-159)', value: chartData.filter(d => d.sbp >= 140 && d.sbp < 160).length, color: '#f97316' },
+  { name: 'Grade 2 HTN (≥160)', value: chartData.filter(d => d.sbp >= 160).length, color: '#ef4444' },
+];
+
+const CustomTooltip = ({ active, payload }) => {
+  if (active && payload && payload.length) {
+    const data = payload[0].payload;
+    return (
+      <div className="bg-white p-3 border border-gray-300 rounded shadow-lg text-sm">
+        <p className="font-semibold">{data.date} {data.time}</p>
+        <p>SBP: {data.sbp} | DBP: {data.dbp}</p>
+        <p>Pulse Pressure: {data.pulsePressure} mmHg</p>
+        <p>HR: {data.hr} bpm</p>
+      </div>
+    );
+  }
+  return null;
+};
+
+export default function CKDAnalysis() {
+  const [activeTab, setActiveTab] = useState('overview');
+
+  return (
+    <div className="w-full min-h-screen bg-slate-50 p-4">
+      <div className="max-w-6xl mx-auto">
+        {/* Header */}
+        <div className="bg-white rounded-xl shadow-lg p-6 mb-6">
+          <h1 className="text-2xl font-bold text-gray-800 mb-1">CKD Blood Pressure Analysis</h1>
+          <p className="text-gray-600">Joanne Sparkes • 66 years old • {chartData.length} readings</p>
+          
+          {/* Key CKD Alert */}
+          <div className="mt-4 bg-red-50 border-l-4 border-red-500 p-4 rounded-r">
+            <div className="flex items-start gap-3">
+              <span className="text-2xl">⚠️</span>
+              <div>
+                <h3 className="font-bold text-red-800">CKD-Specific Concerns Identified</h3>
+                <ul className="mt-2 text-sm text-red-700 space-y-1">
+                  <li>• <strong>Only {metrics.percentAtTarget}%</strong> of readings meet CKD target (&lt;130/80)</li>
+                  <li>• <strong>Non-dipping pattern</strong> ({metrics.dipPercent}% dip vs recommended 10-20%)</li>
+                  <li>• <strong>High BP variability</strong> (SD: {metrics.sd} mmHg, ARV: {metrics.arv} mmHg)</li>
+                  <li>• <strong>{metrics.above160} readings</strong> in Stage 2 hypertension range (≥160)</li>
+                </ul>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        {/* Tabs */}
+        <div className="flex gap-2 mb-4 flex-wrap">
+          {['overview', 'circadian', 'variability', 'pulse'].map(tab => (
+            <button
+              key={tab}
+              onClick={() => setActiveTab(tab)}
+              className={`px-4 py-2 rounded-lg font-medium transition-colors ${
+                activeTab === tab 
+                  ? 'bg-blue-600 text-white' 
+                  : 'bg-white text-gray-600 hover:bg-gray-100'
+              }`}
+            >
+              {tab.charAt(0).toUpperCase() + tab.slice(1)}
+            </button>
+          ))}
+        </div>
+
+        {/* Overview Tab */}
+        {activeTab === 'overview' && (
+          <div className="space-y-6">
+            {/* CKD Target Comparison */}
+            <div className="bg-white rounded-xl shadow-lg p-6">
+              <h2 className="text-lg font-semibold mb-4">BP vs CKD Targets</h2>
+              <p className="text-sm text-gray-600 mb-4">
+                For CKD patients, KDIGO guidelines recommend maintaining BP below 130/80 mmHg to slow kidney disease progression.
+              </p>
+              
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-4 mb-6">
+                <div className="bg-gradient-to-br from-red-50 to-red-100 rounded-lg p-4 border border-red-200">
+                  <div className="text-3xl font-bold text-red-700">{metrics.meanSbp}/75</div>
+                  <div className="text-sm text-red-600">Average BP (mmHg)</div>
+                  <div className="text-xs text-red-500 mt-1">Target: &lt;130/80</div>
+                </div>
+                <div className="bg-gradient-to-br from-amber-50 to-amber-100 rounded-lg p-4 border border-amber-200">
+                  <div className="text-3xl font-bold text-amber-700">{metrics.percentAtTarget}%</div>
+                  <div className="text-sm text-amber-600">Readings at Target</div>
+                  <div className="text-xs text-amber-500 mt-1">{metrics.atTarget} of {chartData.length}</div>
+                </div>
+                <div className="bg-gradient-to-br from-orange-50 to-orange-100 rounded-lg p-4 border border-orange-200">
+                  <div className="text-3xl font-bold text-orange-700">{metrics.above140}</div>
+                  <div className="text-sm text-orange-600">Readings ≥140 mmHg</div>
+                  <div className="text-xs text-orange-500 mt-1">{Math.round(metrics.above140/chartData.length*100)}% of all readings</div>
+                </div>
+              </div>
+
+              {/* Distribution pie */}
+              <div className="flex flex-col md:flex-row items-center gap-6">
+                <div className="w-64 h-64">
+                  <ResponsiveContainer>
+                    <PieChart>
+                      <Pie
+                        data={bpDistribution}
+                        dataKey="value"
+                        nameKey="name"
+                        cx="50%"
+                        cy="50%"
+                        outerRadius={80}
+                        label={({ name, percent }) => percent > 0.05 ? `${(percent * 100).toFixed(0)}%` : ''}
+                      >
+                        {bpDistribution.map((entry, index) => (
+                          <Cell key={index} fill={entry.color} />
+                        ))}
+                      </Pie>
+                      <Tooltip />
+                    </PieChart>
+                  </ResponsiveContainer>
+                </div>
+                <div className="space-y-2">
+                  {bpDistribution.map((item, i) => (
+                    <div key={i} className="flex items-center gap-2 text-sm">
+                      <div className="w-4 h-4 rounded" style={{ backgroundColor: item.color }}></div>
+                      <span>{item.name}: {item.value} ({Math.round(item.value/chartData.length*100)}%)</span>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            </div>
+
+            {/* Why this matters for CKD */}
+            <div className="bg-white rounded-xl shadow-lg p-6">
+              <h2 className="text-lg font-semibold mb-4">Why This Matters for CKD</h2>
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-sm">
+                <div className="bg-blue-50 rounded-lg p-4">
+                  <h3 className="font-semibold text-blue-800 mb-2">🎯 Stricter BP Targets</h3>
+                  <p className="text-blue-700">
+                    Unlike the general 140/90 threshold, CKD patients benefit from tighter control at &lt;130/80. 
+                    Each 10 mmHg reduction in systolic BP can slow eGFR decline by 1-2 ml/min/year.
+                  </p>
+                </div>
+                <div className="bg-purple-50 rounded-lg p-4">
+                  <h3 className="font-semibold text-purple-800 mb-2">🌙 Non-Dipping Risk</h3>
+                  <p className="text-purple-700">
+                    The {metrics.dipPercent}% night dip is below the healthy 10-20% range. Non-dipping in CKD 
+                    is associated with faster kidney function decline and higher cardiovascular risk.
+                  </p>
+                </div>
+                <div className="bg-amber-50 rounded-lg p-4">
+                  <h3 className="font-semibold text-amber-800 mb-2">📈 Variability Concerns</h3>
+                  <p className="text-amber-700">
+                    High BP variability (SD: {metrics.sd} mmHg) independently predicts CKD progression. 
+                    Consistent control is as important as hitting targets.
+                  </p>
+                </div>
+                <div className="bg-green-50 rounded-lg p-4">
+                  <h3 className="font-semibold text-green-800 mb-2">💊 Medication Timing</h3>
+                  <p className="text-green-700">
+                    The non-dipping pattern and morning surge ({metrics.morningSurge} mmHg) may respond to 
+                    taking at least one BP medication at bedtime (chronotherapy).
+                  </p>
+                </div>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* Circadian Tab */}
+        {activeTab === 'circadian' && (
+          <div className="space-y-6">
+            <div className="bg-white rounded-xl shadow-lg p-6">
+              <h2 className="text-lg font-semibold mb-4">24-Hour BP Pattern</h2>
+              <p className="text-sm text-gray-600 mb-4">
+                This shows average BP by hour of day. The shaded area indicates night-time (10pm-7am).
+              </p>
+              
+              <ResponsiveContainer width="100%" height={350}>
+                <ComposedChart data={hourlyData}>
+                  <CartesianGrid strokeDasharray="3 3" />
+                  <XAxis dataKey="hourLabel" tick={{ fontSize: 11 }} />
+                  <YAxis domain={[60, 150]} />
+                  <Tooltip />
+                  
+                  {/* Night zone */}
+                  <ReferenceArea x1="22:00" x2="23:00" fill="#e0e7ff" fillOpacity={0.5} />
+                  <ReferenceArea x1="00:00" x2="06:00" fill="#e0e7ff" fillOpacity={0.5} />
+                  
+                  <ReferenceLine y={130} stroke="#ef4444" strokeDasharray="5 5" label={{ value: 'CKD Target', position: 'right', fill: '#ef4444', fontSize: 10 }} />
+                  
+                  <Bar dataKey="avgSbp" fill="#ef4444" fillOpacity={0.7} name="Avg Systolic" />
+                  <Bar dataKey="avgDbp" fill="#3b82f6" fillOpacity={0.7} name="Avg Diastolic" />
+                </ComposedChart>
+              </ResponsiveContainer>
+              
+              <div className="grid grid-cols-2 md:grid-cols-4 gap-4 mt-6">
+                <div className="bg-amber-50 rounded-lg p-3 text-center">
+                  <div className="text-2xl font-bold text-amber-700">{metrics.dayMean}</div>
+                  <div className="text-xs text-amber-600">Daytime Mean SBP</div>
+                </div>
+                <div className="bg-indigo-50 rounded-lg p-3 text-center">
+                  <div className="text-2xl font-bold text-indigo-700">{metrics.nightMean}</div>
+                  <div className="text-xs text-indigo-600">Night-time Mean SBP</div>
+                </div>
+                <div className="bg-red-50 rounded-lg p-3 text-center">
+                  <div className="text-2xl font-bold text-red-700">{metrics.dipPercent}%</div>
+                  <div className="text-xs text-red-600">Night Dip (want 10-20%)</div>
+                </div>
+                <div className="bg-orange-50 rounded-lg p-3 text-center">
+                  <div className="text-2xl font-bold text-orange-700">{metrics.morningSurge}</div>
+                  <div className="text-xs text-orange-600">Morning Surge (mmHg)</div>
+                </div>
+              </div>
+            </div>
+
+            {/* Dipping explanation */}
+            <div className="bg-white rounded-xl shadow-lg p-6">
+              <h2 className="text-lg font-semibold mb-4">Understanding the Non-Dipping Pattern</h2>
+              <div className="flex flex-col md:flex-row gap-6">
+                <div className="flex-1">
+                  <div className="bg-red-50 border border-red-200 rounded-lg p-4 mb-4">
+                    <h3 className="font-semibold text-red-800">Current Pattern: Non-Dipper</h3>
+                    <p className="text-sm text-red-700 mt-1">
+                      Night BP is only {metrics.dipPercent}% lower than daytime. This pattern is found in 
+                      60-80% of CKD patients and indicates impaired kidney function in regulating BP.
+                    </p>
+                  </div>
+                  
+                  <h3 className="font-semibold text-gray-700 mb-2">Possible Causes in CKD:</h3>
+                  <ul className="text-sm text-gray-600 space-y-1">
+                    <li>• Sodium retention and volume overload</li>
+                    <li>• Autonomic nervous system dysfunction</li>
+                    <li>• Sleep apnoea (very common with CKD)</li>
+                    <li>• Disrupted circadian hormone rhythms</li>
+                    <li>• Medication timing issues</li>
+                  </ul>
+                </div>
+                <div className="flex-1">
+                  <h3 className="font-semibold text-gray-700 mb-2">What to Discuss with the Doctor:</h3>
+                  <ul className="text-sm text-gray-600 space-y-2">
+                    <li className="flex items-start gap-2">
+                      <span className="text-green-500">✓</span>
+                      <span><strong>Sleep study referral</strong> - sleep apnoea screening</span>
+                    </li>
+                    <li className="flex items-start gap-2">
+                      <span className="text-green-500">✓</span>
+                      <span><strong>Chronotherapy</strong> - taking BP meds at bedtime</span>
+                    </li>
+                    <li className="flex items-start gap-2">
+                      <span className="text-green-500">✓</span>
+                      <span><strong>Sodium restriction</strong> - aim for &lt;2g/day</span>
+                    </li>
+                    <li className="flex items-start gap-2">
+                      <span className="text-green-500">✓</span>
+                      <span><strong>Diuretic timing</strong> - if applicable</span>
+                    </li>
+                  </ul>
+                </div>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* Variability Tab */}
+        {activeTab === 'variability' && (
+          <div className="space-y-6">
+            <div className="bg-white rounded-xl shadow-lg p-6">
+              <h2 className="text-lg font-semibold mb-4">Blood Pressure Variability</h2>
+              <p className="text-sm text-gray-600 mb-4">
+                High BP variability is an independent risk factor for CKD progression, separate from average BP levels.
+              </p>
+              
+              <div className="grid grid-cols-2 md:grid-cols-4 gap-4 mb-6">
+                <div className="bg-gradient-to-br from-purple-50 to-purple-100 rounded-lg p-4 border border-purple-200">
+                  <div className="text-2xl font-bold text-purple-700">{metrics.sd}</div>
+                  <div className="text-sm text-purple-600">Standard Deviation</div>
+                  <div className="text-xs text-purple-500">mmHg (SBP)</div>
+                </div>
+                <div className="bg-gradient-to-br from-blue-50 to-blue-100 rounded-lg p-4 border border-blue-200">
+                  <div className="text-2xl font-bold text-blue-700">{metrics.arv}</div>
+                  <div className="text-sm text-blue-600">Avg Real Variability</div>
+                  <div className="text-xs text-blue-500">mmHg (SBP)</div>
+                </div>
+                <div className="bg-gradient-to-br from-amber-50 to-amber-100 rounded-lg p-4 border border-amber-200">
+                  <div className="text-2xl font-bold text-amber-700">{Math.max(...chartData.map(d => d.sbp)) - Math.min(...chartData.map(d => d.sbp))}</div>
+                  <div className="text-sm text-amber-600">Total Range</div>
+                  <div className="text-xs text-amber-500">mmHg (SBP)</div>
+                </div>
+                <div className="bg-gradient-to-br from-red-50 to-red-100 rounded-lg p-4 border border-red-200">
+                  <div className="text-2xl font-bold text-red-700">{Math.max(...dailyData.map(d => d.range))}</div>
+                  <div className="text-sm text-red-600">Max Daily Range</div>
+                  <div className="text-xs text-red-500">mmHg</div>
+                </div>
+              </div>
+
+              {/* Daily range chart */}
+              <h3 className="font-semibold text-gray-700 mb-2">Daily BP Range (Min to Max)</h3>
+              <ResponsiveContainer width="100%" height={300}>
+                <ComposedChart data={dailyData}>
+                  <CartesianGrid strokeDasharray="3 3" />
+                  <XAxis dataKey="date" tick={{ fontSize: 11 }} />
+                  <YAxis domain={[90, 180]} />
+                  <Tooltip />
+                  <ReferenceLine y={130} stroke="#ef4444" strokeDasharray="5 5" />
+                  <Bar dataKey="minSbp" stackId="a" fill="#22c55e" name="Min SBP" />
+                  <Bar dataKey="range" stackId="a" fill="#f97316" fillOpacity={0.5} name="Range" />
+                  <Line type="monotone" dataKey="avgSbp" stroke="#3b82f6" strokeWidth={2} dot={{ fill: '#3b82f6' }} name="Avg SBP" />
+                </ComposedChart>
+              </ResponsiveContainer>
+            </div>
+
+            {/* Variability interpretation */}
+            <div className="bg-white rounded-xl shadow-lg p-6">
+              <h2 className="text-lg font-semibold mb-4">What the Variability Means</h2>
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                <div className="bg-amber-50 border-l-4 border-amber-500 p-4">
+                  <h3 className="font-semibold text-amber-800">SD of {metrics.sd} mmHg</h3>
+                  <p className="text-sm text-amber-700 mt-1">
+                    A standard deviation above 10-12 mmHg suggests concerning variability. 
+                    Studies link each 5 mmHg increase in SD to 20-30% higher risk of CKD progression.
+                  </p>
+                </div>
+                <div className="bg-blue-50 border-l-4 border-blue-500 p-4">
+                  <h3 className="font-semibold text-blue-800">ARV of {metrics.arv} mmHg</h3>
+                  <p className="text-sm text-blue-700 mt-1">
+                    Average Real Variability measures reading-to-reading changes. Values above 10-11 mmHg 
+                    are associated with increased kidney and cardiovascular events.
+                  </p>
+                </div>
+              </div>
+              
+              <div className="mt-4 p-4 bg-gray-50 rounded-lg">
+                <h3 className="font-semibold text-gray-700 mb-2">Reducing Variability:</h3>
+                <div className="grid grid-cols-1 md:grid-cols-3 gap-4 text-sm text-gray-600">
+                  <div>
+                    <strong>Medication</strong>
+                    <p>Long-acting medications (24h coverage) tend to reduce variability more than short-acting ones.</p>
+                  </div>
+                  <div>
+                    <strong>Lifestyle</strong>
+                    <p>Consistent sleep schedule, reduced sodium, limited alcohol, and stress management help.</p>
+                  </div>
+                  <div>
+                    <strong>Measurement</strong>
+                    <p>Some readings may be situational (stress, activity). Look for patterns rather than isolated spikes.</p>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* Pulse Pressure Tab */}
+        {activeTab === 'pulse' && (
+          <div className="space-y-6">
+            <div className="bg-white rounded-xl shadow-lg p-6">
+              <h2 className="text-lg font-semibold mb-4">Pulse Pressure Analysis</h2>
+              <p className="text-sm text-gray-600 mb-4">
+                Pulse pressure (SBP minus DBP) indicates arterial stiffness. In CKD, elevated pulse pressure 
+                (&gt;60 mmHg) is associated with faster kidney decline and cardiovascular events.
+              </p>
+              
+              <div className="grid grid-cols-3 gap-4 mb-6">
+                <div className="bg-gradient-to-br from-teal-50 to-teal-100 rounded-lg p-4 border border-teal-200 text-center">
+                  <div className="text-3xl font-bold text-teal-700">{metrics.avgPulsePressure}</div>
+                  <div className="text-sm text-teal-600">Average Pulse Pressure</div>
+                  <div className="text-xs text-teal-500">mmHg (normal: 40-60)</div>
+                </div>
+                <div className="bg-gradient-to-br from-green-50 to-green-100 rounded-lg p-4 border border-green-200 text-center">
+                  <div className="text-3xl font-bold text-green-700">{Math.min(...chartData.map(d => d.pulsePressure))}</div>
+                  <div className="text-sm text-green-600">Minimum PP</div>
+                  <div className="text-xs text-green-500">mmHg</div>
+                </div>
+                <div className="bg-gradient-to-br from-orange-50 to-orange-100 rounded-lg p-4 border border-orange-200 text-center">
+                  <div className="text-3xl font-bold text-orange-700">{Math.max(...chartData.map(d => d.pulsePressure))}</div>
+                  <div className="text-sm text-orange-600">Maximum PP</div>
+                  <div className="text-xs text-orange-500">mmHg</div>
+                </div>
+              </div>
+
+              {/* Pulse pressure over time */}
+              <ResponsiveContainer width="100%" height={300}>
+                <ComposedChart data={chartData}>
+                  <CartesianGrid strokeDasharray="3 3" />
+                  <XAxis 
+                    dataKey="index" 
+                    tick={{ fontSize: 10 }}
+                    tickFormatter={(index) => {
+                      const d = chartData[index];
+                      if (!d) return '';
+                      if (index === 0 || chartData[index-1]?.date !== d.date) {
+                        return d.date.slice(5);
+                      }
+                      return '';
+                    }}
+                  />
+                  <YAxis domain={[30, 90]} />
+                  <Tooltip content={<CustomTooltip />} />
+                  <ReferenceLine y={60} stroke="#f97316" strokeDasharray="5 5" label={{ value: 'Concern threshold (60)', position: 'right', fill: '#f97316', fontSize: 10 }} />
+                  <Line 
+                    type="monotone" 
+                    dataKey="pulsePressure" 
+                    stroke="#14b8a6" 
+                    strokeWidth={2}
+                    dot={{ fill: '#14b8a6', r: 2 }}
+                    name="Pulse Pressure"
+                  />
+                </ComposedChart>
+              </ResponsiveContainer>
+            </div>
+
+            {/* Interpretation */}
+            <div className="bg-white rounded-xl shadow-lg p-6">
+              <h2 className="text-lg font-semibold mb-4">Interpretation</h2>
+              
+              <div className={`p-4 rounded-lg ${metrics.avgPulsePressure <= 60 ? 'bg-green-50 border border-green-200' : 'bg-amber-50 border border-amber-200'}`}>
+                <h3 className={`font-semibold ${metrics.avgPulsePressure <= 60 ? 'text-green-800' : 'text-amber-800'}`}>
+                  {metrics.avgPulsePressure <= 60 ? '✓ Pulse Pressure Within Normal Range' : '⚠️ Pulse Pressure Worth Monitoring'}
+                </h3>
+                <p className={`text-sm mt-1 ${metrics.avgPulsePressure <= 60 ? 'text-green-700' : 'text-amber-700'}`}>
+                  {metrics.avgPulsePressure <= 60 
+                    ? `Average pulse pressure of ${metrics.avgPulsePressure} mmHg is within the normal range (40-60 mmHg), suggesting reasonable arterial compliance for her age.`
+                    : `Average pulse pressure of ${metrics.avgPulsePressure} mmHg is above the ideal threshold. This may indicate some arterial stiffening, which is common in CKD but worth monitoring.`
+                  }
+                </p>
+              </div>
+              
+              <div className="mt-4 grid grid-cols-1 md:grid-cols-2 gap-4 text-sm">
+                <div className="bg-gray-50 rounded-lg p-4">
+                  <h3 className="font-semibold text-gray-700">Why Pulse Pressure Matters in CKD</h3>
+                  <ul className="mt-2 text-gray-600 space-y-1">
+                    <li>• Reflects arterial stiffness from vascular calcification</li>
+                    <li>• Predicts cardiovascular events in CKD</li>
+                    <li>• Associated with kidney function decline</li>
+                    <li>• Harder to treat than standard hypertension</li>
+                  </ul>
+                </div>
+                <div className="bg-gray-50 rounded-lg p-4">
+                  <h3 className="font-semibold text-gray-700">Management Considerations</h3>
+                  <ul className="mt-2 text-gray-600 space-y-1">
+                    <li>• ACE inhibitors/ARBs may help reduce PP</li>
+                    <li>• Phosphate control important (CKD-MBD)</li>
+                    <li>• Salt restriction especially helpful</li>
+                    <li>• Calcium and vitamin D status review</li>
+                  </ul>
+                </div>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* Summary for GP */}
+        <div className="bg-white rounded-xl shadow-lg p-6 mt-6">
+          <h2 className="text-lg font-semibold mb-4">📋 Summary for GP Discussion</h2>
+          <div className="bg-gray-50 rounded-lg p-4 text-sm font-mono">
+            <p><strong>Patient:</strong> Joanne Sparkes, 66F</p>
+            <p><strong>Period:</strong> 24 Dec 2025 – 3 Jan 2026 ({chartData.length} readings)</p>
+            <p><strong>Device:</strong> Hilo (Aktiia) continuous BP monitor</p>
+            <br/>
+            <p><strong>Key Findings:</strong></p>
+            <p>• Mean BP: {metrics.meanSbp}/75 mmHg (CKD target &lt;130/80)</p>
+            <p>• Only {metrics.percentAtTarget}% of readings meet CKD target</p>
+            <p>• Non-dipping pattern: {metrics.dipPercent}% night dip (normal 10-20%)</p>
+            <p>• Morning surge: {metrics.morningSurge} mmHg</p>
+            <p>• Variability: SD {metrics.sd} mmHg, ARV {metrics.arv} mmHg</p>
+            <p>• Pulse pressure: {metrics.avgPulsePressure} mmHg (normal 40-60)</p>
+            <p>• Stage 2 HTN readings (≥160): {metrics.above160}</p>
+            <br/>
+            <p><strong>Considerations:</strong></p>
+            <p>• Sleep apnoea screening (non-dipping pattern)</p>
+            <p>• Chronotherapy (evening dosing of BP medication)</p>
+            <p>• Medication review for 24-hour coverage</p>
+            <p>• Sodium restriction counselling</p>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}

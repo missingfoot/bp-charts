@@ -1,0 +1,1614 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <meta name="theme-color" content="#e5e7eb">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <title>Blood Pressure Chart</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <script src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
+  <script src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
+  <script src="https://unpkg.com/prop-types@15/prop-types.min.js"></script>
+  <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+  <script src="https://unpkg.com/recharts@2.12.7/umd/Recharts.js"></script>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="data.js"></script>
+  <style>
+    * { font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif; }
+    html, body, #root { height: 100%; height: 100dvh; }
+    body { margin: 0; overflow: hidden; }
+    .h-screen-safe { height: 100vh; height: 100dvh; height: -webkit-fill-available; }
+    .scroll-container { -webkit-overflow-scrolling: touch; }
+    .scroll-container::-webkit-scrollbar { height: 8px; }
+    .scroll-container::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 4px; }
+    .scroll-hide { -webkit-overflow-scrolling: touch; scrollbar-width: none; -ms-overflow-style: none; }
+    .scroll-hide::-webkit-scrollbar { display: none; }
+  </style>
+</head>
+<body>
+  <div id="root"></div>
+  <script type="text/babel">
+const { useState, useRef, useEffect } = React;
+const { ComposedChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, ReferenceLine, ReferenceArea, Bar, PieChart, Pie, Cell, ResponsiveContainer } = Recharts;
+
+// Simple SVG Icons
+const AlertTriangle = ({className}) => (
+  <svg className={className} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+    <path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/>
+  </svg>
+);
+const Target = ({className}) => (
+  <svg className={className} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+    <circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="6"/><circle cx="12" cy="12" r="2"/>
+  </svg>
+);
+const Moon = ({className}) => (
+  <svg className={className} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+    <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/>
+  </svg>
+);
+const TrendingUp = ({className}) => (
+  <svg className={className} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+    <polyline points="23 6 13.5 15.5 8.5 10.5 1 18"/><polyline points="17 6 23 6 23 12"/>
+  </svg>
+);
+const Pill = ({className}) => (
+  <svg className={className} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+    <path d="M10.5 20.5L3.5 13.5a4.95 4.95 0 1 1 7-7l7 7a4.95 4.95 0 1 1-7 7z"/><path d="M8.5 8.5l7 7"/>
+  </svg>
+);
+const Check = ({className}) => (
+  <svg className={className} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+    <polyline points="20 6 9 17 4 12"/>
+  </svg>
+);
+const ArrowRight = ({className}) => (
+  <svg className={className} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+    <line x1="5" y1="12" x2="19" y2="12"/><polyline points="12 5 19 12 12 19"/>
+  </svg>
+);
+
+// Week calculation helpers
+const getWeekStart = (date) => {
+  const d = new Date(date);
+  const day = d.getDay();
+  const diff = d.getDate() - day + (day === 0 ? -6 : 1); // Monday
+  d.setDate(diff);
+  d.setHours(0, 0, 0, 0);
+  return d;
+};
+
+const getWeekEnd = (weekStart) => {
+  const end = new Date(weekStart);
+  end.setDate(end.getDate() + 6);
+  return end;
+};
+
+const getWeekKey = (dateStr) => {
+  return getWeekStart(new Date(dateStr)).toISOString().split('T')[0];
+};
+
+const processData = (data) => {
+  return data.map((reading, index) => {
+    const [hours, mins] = reading.time.split(':').map(Number);
+    const totalMinutes = hours * 60 + mins;
+    const isNight = totalMinutes >= 23 * 60 + 30 || totalMinutes < 6 * 60; // 23:30 to 06:00 (sleeping)
+    const isMorning = hours >= 6 && hours < 10;
+    const pulsePressure = reading.sbp - reading.dbp;
+    return { ...reading, index, isNight, isMorning, pulsePressure, hour: hours };
+  });
+};
+
+// CKD-specific calculations
+const calculateCKDMetrics = (data) => {
+  const ckdTarget = 130;
+  const ckdDiastolicTarget = 80;
+  const aboveTarget = data.filter(d => d.sbp >= ckdTarget || d.dbp >= ckdDiastolicTarget).length;
+  const atTarget = data.filter(d => d.sbp < ckdTarget && d.dbp < ckdDiastolicTarget).length;
+
+  let sbpChanges = [];
+  for (let i = 1; i < data.length; i++) {
+    sbpChanges.push(Math.abs(data[i].sbp - data[i-1].sbp));
+  }
+  const arv = sbpChanges.reduce((a, b) => a + b, 0) / sbpChanges.length;
+
+  const meanSbp = data.reduce((a, b) => a + b.sbp, 0) / data.length;
+  const variance = data.reduce((a, b) => a + Math.pow(b.sbp - meanSbp, 2), 0) / data.length;
+  const sd = Math.sqrt(variance);
+  const avgPulsePressure = data.reduce((a, b) => a + b.pulsePressure, 0) / data.length;
+
+  const daytime = data.filter(d => !d.isNight);
+  const nighttime = data.filter(d => d.isNight);
+  const dayMean = daytime.reduce((a, b) => a + b.sbp, 0) / daytime.length;
+  const nightMean = nighttime.reduce((a, b) => a + b.sbp, 0) / nighttime.length;
+  const dipPercent = ((dayMean - nightMean) / dayMean) * 100;
+
+  const morningReadings = data.filter(d => d.isMorning);
+  const morningAvg = morningReadings.length ? morningReadings.reduce((a, b) => a + b.sbp, 0) / morningReadings.length : 0;
+  const lowestNight = nighttime.length ? Math.min(...nighttime.map(d => d.sbp)) : 0;
+  const morningSurge = morningAvg - lowestNight;
+
+  const above140 = data.filter(d => d.sbp >= 140).length;
+  const above160 = data.filter(d => d.sbp >= 160).length;
+
+  return {
+    aboveTarget, atTarget,
+    percentAtTarget: Math.round((atTarget / data.length) * 100),
+    arv: Math.round(arv * 10) / 10,
+    sd: Math.round(sd * 10) / 10,
+    avgPulsePressure: Math.round(avgPulsePressure),
+    dipPercent: Math.round(dipPercent * 10) / 10,
+    morningSurge: Math.round(morningSurge),
+    above140, above160,
+    meanSbp: Math.round(meanSbp),
+    dayMean: Math.round(dayMean),
+    nightMean: Math.round(nightMean),
+  };
+};
+
+const chartData = processData(rawData);
+const uniqueDates = [...new Set(rawData.map(d => d.date))];
+const ckdMetrics = calculateCKDMetrics(chartData);
+
+// Hourly averages for CKD analysis
+const hourlyData = [];
+for (let h = 0; h < 24; h++) {
+  const hourReadings = chartData.filter(d => d.hour === h);
+  if (hourReadings.length > 0) {
+    hourlyData.push({
+      hour: h,
+      hourLabel: `${h.toString().padStart(2, '0')}:00`,
+      avgSbp: Math.round(hourReadings.reduce((a, b) => a + b.sbp, 0) / hourReadings.length),
+      avgDbp: Math.round(hourReadings.reduce((a, b) => a + b.dbp, 0) / hourReadings.length),
+      count: hourReadings.length,
+    });
+  }
+}
+
+// Daily variability
+const dailyData = uniqueDates.map(date => {
+  const dayReadings = chartData.filter(d => d.date === date);
+  const maxSbp = Math.max(...dayReadings.map(d => d.sbp));
+  const minSbp = Math.min(...dayReadings.map(d => d.sbp));
+  return {
+    date: date.slice(5),
+    fullDate: date,
+    maxSbp, minSbp,
+    avgSbp: Math.round(dayReadings.reduce((a, b) => a + b.sbp, 0) / dayReadings.length),
+    range: maxSbp - minSbp,
+  };
+});
+
+// Weekly data
+const weeklyData = (() => {
+  const weekGroups = {};
+  chartData.forEach(reading => {
+    const weekKey = getWeekKey(reading.date);
+    if (!weekGroups[weekKey]) weekGroups[weekKey] = [];
+    weekGroups[weekKey].push(reading);
+  });
+
+  return Object.entries(weekGroups).map(([weekStart, readings]) => {
+    // Basic stats
+    const avgSbp = Math.round(readings.reduce((a, b) => a + b.sbp, 0) / readings.length);
+    const avgDbp = Math.round(readings.reduce((a, b) => a + b.dbp, 0) / readings.length);
+
+    // Peak and lowest readings
+    const peakReading = readings.reduce((max, r) => r.sbp > max.sbp ? r : max, readings[0]);
+    const lowestReading = readings.reduce((min, r) => r.sbp < min.sbp ? r : min, readings[0]);
+
+    // Trend: compare first half to second half
+    const mid = Math.floor(readings.length / 2);
+    const firstHalfAvg = readings.slice(0, mid).reduce((a, b) => a + b.sbp, 0) / mid;
+    const secondHalfAvg = readings.slice(mid).reduce((a, b) => a + b.sbp, 0) / (readings.length - mid);
+    const trendDiff = secondHalfAvg - firstHalfAvg;
+    const trend = trendDiff > 5 ? 'rising' : trendDiff < -5 ? 'falling' : 'stable';
+
+    // Night vs day averages
+    const nightReadings = readings.filter(r => r.isNight);
+    const dayReadings = readings.filter(r => !r.isNight);
+    const nightAvgSbp = nightReadings.length ? Math.round(nightReadings.reduce((a, b) => a + b.sbp, 0) / nightReadings.length) : null;
+    const dayAvgSbp = dayReadings.length ? Math.round(dayReadings.reduce((a, b) => a + b.sbp, 0) / dayReadings.length) : null;
+
+    // Count readings >= 160
+    const highReadings = readings.filter(r => r.sbp >= 160).length;
+
+    return {
+      weekStart,
+      weekEnd: getWeekEnd(new Date(weekStart)).toISOString().split('T')[0],
+      readings: readings.length,
+      avgSbp,
+      avgDbp,
+      maxSbp: Math.max(...readings.map(r => r.sbp)),
+      minSbp: Math.min(...readings.map(r => r.sbp)),
+      avgHr: Math.round(readings.reduce((a, b) => a + b.hr, 0) / readings.length),
+      atTarget: readings.filter(r => r.sbp < 130 && r.dbp < 80).length,
+      percentAtTarget: Math.round((readings.filter(r => r.sbp < 130 && r.dbp < 80).length / readings.length) * 100),
+      peakReading,
+      lowestReading,
+      trend,
+      nightAvgSbp,
+      dayAvgSbp,
+      highReadings,
+    };
+  }).sort((a, b) => a.weekStart.localeCompare(b.weekStart));
+})();
+
+// Generate observations for a week
+const getWeekObservations = (week) => {
+  if (!week) return [];
+  const observations = [];
+  const formatShortDate = (d) => new Date(d).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' });
+
+  // Trend observation
+  if (week.trend === 'rising') observations.push('BP trending upward through week');
+  else if (week.trend === 'falling') observations.push('BP improving through week');
+
+  // Peak observation
+  if (week.maxSbp >= 160) {
+    observations.push(`Peak ${week.peakReading.sbp}/${week.peakReading.dbp} on ${formatShortDate(week.peakReading.date)} ${week.peakReading.time}`);
+  }
+
+  // High readings count
+  if (week.highReadings >= 5) {
+    observations.push(`${week.highReadings} readings at Stage 2 (≥160)`);
+  }
+
+  // Target observation
+  if (week.percentAtTarget >= 40) {
+    observations.push('Good target adherence this week');
+  } else if (week.percentAtTarget < 10 && week.percentAtTarget > 0) {
+    observations.push('Very few readings at target');
+  } else if (week.percentAtTarget === 0) {
+    observations.push('No readings at target (<130/80)');
+  }
+
+  // Night dipping
+  if (week.nightAvgSbp && week.dayAvgSbp) {
+    const dip = ((week.dayAvgSbp - week.nightAvgSbp) / week.dayAvgSbp) * 100;
+    if (dip < 0) observations.push('Reverse dipping: night BP higher than day');
+    else if (dip < 5) observations.push('Non-dipping pattern overnight');
+    else if (dip >= 10) observations.push('Healthy night dipping pattern');
+  }
+
+  // Lowest reading callout if good
+  if (week.minSbp < 120) {
+    observations.push(`Best: ${week.lowestReading.sbp}/${week.lowestReading.dbp} on ${formatShortDate(week.lowestReading.date)}`);
+  }
+
+  return observations.slice(0, 4);
+};
+
+// BP distribution
+const bpDistribution = [
+  { name: 'Optimal (<120)', value: chartData.filter(d => d.sbp < 120).length, color: '#22c55e' },
+  { name: 'Normal (120-129)', value: chartData.filter(d => d.sbp >= 120 && d.sbp < 130).length, color: '#84cc16' },
+  { name: 'High Normal (130-139)', value: chartData.filter(d => d.sbp >= 130 && d.sbp < 140).length, color: '#eab308' },
+  { name: 'Grade 1 HTN (140-159)', value: chartData.filter(d => d.sbp >= 140 && d.sbp < 160).length, color: '#f97316' },
+  { name: 'Grade 2 HTN (>=160)', value: chartData.filter(d => d.sbp >= 160).length, color: '#ef4444' },
+];
+
+const generateNightZones = (data) => {
+  const zones = [];
+  let nightStart = null;
+  data.forEach((point, index) => {
+    if (point.isNight && nightStart === null) nightStart = index;
+    else if (!point.isNight && nightStart !== null) {
+      zones.push({ start: nightStart, end: index - 1 });
+      nightStart = null;
+    }
+  });
+  if (nightStart !== null) zones.push({ start: nightStart, end: data.length - 1 });
+  return zones;
+};
+
+const nightZones = generateNightZones(chartData);
+
+const getDayBounds = (date, data) => {
+  const indices = data.map((d, i) => d.date === date ? i : -1).filter(i => i >= 0);
+  return indices.length > 0 ? { start: Math.min(...indices), end: Math.max(...indices) } : null;
+};
+
+const getDayBoundaryIndices = (data) => {
+  const boundaries = [];
+  for (let i = 1; i < data.length; i++) {
+    if (data[i].date !== data[i-1].date) {
+      boundaries.push(i);
+    }
+  }
+  return boundaries;
+};
+
+const dayBoundaries = getDayBoundaryIndices(chartData);
+
+// Find indices where noon occurs (first reading at or after 12:00 each day)
+const getNoonIndices = (data) => {
+  const noons = [];
+  let lastDate = null;
+  for (let i = 0; i < data.length; i++) {
+    if (data[i].date !== lastDate && data[i].hour >= 12) {
+      noons.push(i);
+      lastDate = data[i].date;
+    } else if (data[i].date !== lastDate) {
+      lastDate = null; // Reset to find noon for this new day
+    }
+    if (lastDate === null && data[i].hour >= 12) {
+      noons.push(i);
+      lastDate = data[i].date;
+    }
+  }
+  return noons;
+};
+const noonIndices = getNoonIndices(chartData);
+
+// Find medication start (most recent Wednesday) and pill time indices (18:30 each day after)
+const getMedicationIndices = (data) => {
+  if (data.length === 0) return { startIndex: -1, pillIndices: [] };
+
+  // Find the most recent Wednesday in the data
+  let mostRecentWednesday = null;
+  for (let i = data.length - 1; i >= 0; i--) {
+    const date = new Date(data[i].date);
+    if (date.getDay() === 3) { // Wednesday
+      mostRecentWednesday = data[i].date;
+      break;
+    }
+  }
+
+  if (!mostRecentWednesday) return { startIndex: -1, pillIndices: [] };
+
+  // Find indices for 18:30 (or closest reading after) each day from that Wednesday
+  const pillIndices = [];
+  let currentDate = null;
+
+  for (let i = 0; i < data.length; i++) {
+    if (data[i].date >= mostRecentWednesday) {
+      if (data[i].date !== currentDate) {
+        currentDate = data[i].date;
+        // Find reading closest to 18:30 on this day
+        let closestIdx = i;
+        let closestDiff = Infinity;
+        for (let j = i; j < data.length && data[j].date === currentDate; j++) {
+          const [h, m] = data[j].time.split(':').map(Number);
+          const mins = h * 60 + m;
+          const targetMins = 18 * 60 + 30; // 18:30
+          const diff = Math.abs(mins - targetMins);
+          if (diff < closestDiff) {
+            closestDiff = diff;
+            closestIdx = j;
+          }
+        }
+        pillIndices.push(closestIdx);
+      }
+    }
+  }
+
+  // Start index is the first pill index
+  const startIndex = pillIndices.length > 0 ? pillIndices[0] : -1;
+
+  return { startIndex, pillIndices, startDate: mostRecentWednesday };
+};
+const medicationData = getMedicationIndices(chartData);
+
+const CustomTooltip = ({ active, payload }) => {
+  if (active && payload && payload.length) {
+    const data = payload[0].payload;
+    return (
+      <div style={{background:'white',padding:'16px',border:'1px solid #ccc',borderRadius:'12px',boxShadow:'0 4px 12px rgba(0,0,0,0.15)',fontSize:'16px'}}>
+        <p style={{fontWeight:'bold',margin:0,fontSize:'18px'}}>{data.date} at {data.time}</p>
+        <p style={{fontSize:'14px',color:'#666',margin:'6px 0'}}>{data.isNight ? 'Night-time' : 'Daytime'}</p>
+        <p style={{margin:'4px 0'}}><span style={{color:'#ef4444',fontWeight:600}}>Systolic:</span> {data.sbp} mmHg</p>
+        <p style={{margin:'4px 0'}}><span style={{color:'#3b82f6',fontWeight:600}}>Diastolic:</span> {data.dbp} mmHg</p>
+        <p style={{margin:'4px 0'}}><span style={{color:'#a855f7',fontWeight:600}}>Heart Rate:</span> {data.hr} bpm</p>
+      </div>
+    );
+  }
+  return null;
+};
+
+const WeeklySummary = ({ week }) => {
+  if (!week) return null;
+
+  const formatDate = (dateStr) => {
+    return new Date(dateStr).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' });
+  };
+
+  return (
+    <div className="w-full">
+      <div className="mb-4">
+        <div className="text-sm text-gray-400">Week Summary</div>
+        <div className="text-base font-semibold text-gray-900">
+          {formatDate(week.weekStart)} – {formatDate(week.weekEnd)}
+        </div>
+      </div>
+
+      <div className="divide-y divide-gray-100">
+        <div className="py-2.5 flex justify-between items-center">
+          <span className="text-sm text-gray-500">Average BP</span>
+          <span className="text-lg font-bold">
+            <span className="text-red-500">{week.avgSbp}</span>
+            <span className="text-gray-400">/</span>
+            <span className="text-blue-500">{week.avgDbp}</span>
+          </span>
+        </div>
+
+        <div className="grid grid-cols-2">
+          <div className="py-2.5 pr-2 flex justify-between items-center">
+            <span className="text-sm text-gray-500">High</span>
+            <span className="text-lg font-bold text-red-500">{week.maxSbp}</span>
+          </div>
+          <div className="py-2.5 pl-2 flex justify-between items-center border-l border-gray-100">
+            <span className="text-sm text-gray-500">Low</span>
+            <span className="text-lg font-bold text-green-500">{week.minSbp}</span>
+          </div>
+        </div>
+
+        <div className="py-2.5 flex justify-between items-center">
+          <span className="text-sm text-gray-500">At Target</span>
+          <span className="text-base"><span className="font-bold text-gray-900">{week.percentAtTarget}%</span> <span className="text-gray-400">({week.atTarget}/{week.readings})</span></span>
+        </div>
+
+        <div className="py-2.5 flex justify-between items-center">
+          <span className="text-sm text-gray-500">Avg HR</span>
+          <span className="text-lg font-bold text-teal-500">{week.avgHr}</span>
+        </div>
+
+        <div className="py-2.5 flex justify-between items-center">
+          <span className="text-sm text-gray-500">Readings</span>
+          <span className="text-lg font-bold text-gray-900">{week.readings}</span>
+        </div>
+      </div>
+
+      {/* Observations */}
+      {(() => {
+        const observations = getWeekObservations(week);
+        if (observations.length === 0) return null;
+        return (
+          <div className="mt-4 pt-4 border-t border-gray-100">
+            <div className="text-sm text-gray-400 mb-2">Observations</div>
+            <ul className="space-y-2">
+              {observations.map((obs, i) => (
+                <li key={i} className="text-sm text-gray-600 flex gap-2">
+                  <span className="text-gray-300">•</span>
+                  <span>{obs}</span>
+                </li>
+              ))}
+            </ul>
+          </div>
+        );
+      })()}
+    </div>
+  );
+};
+
+function BloodPressureChart() {
+  const [showHR, setShowHR] = useState(false);
+  const [showSidebar, setShowSidebar] = useState(false);
+  const [zoom, setZoom] = useState(1);
+  const [selectedDay, setSelectedDay] = useState(null);
+  const [activeTab, setActiveTab] = useState('chart');
+  const [analysisTab, setAnalysisTab] = useState('overview');
+  const [centerReading, setCenterReading] = useState(chartData[0]);
+  const [centerHourReading, setCenterHourReading] = useState(hourlyData[0]);
+  const [centerDailyReading, setCenterDailyReading] = useState(dailyData[0]);
+  const [centerPulseReading, setCenterPulseReading] = useState(chartData[0]);
+  const [chartHeight, setChartHeight] = useState(window.innerHeight - 300);
+  const scrollRef = useRef(null);
+  const hourlyScrollRef = useRef(null);
+  const dailyScrollRef = useRef(null);
+  const pulseScrollRef = useRef(null);
+  const chartContainerRef = useRef(null);
+  const dragRef = useRef({ isDown: false, startX: 0, scrollLeft: 0, target: null });
+  const prevZoomRef = useRef(zoom);
+  const zoomRef = useRef(zoom);
+  zoomRef.current = zoom; // Always keep ref in sync with current zoom
+
+  // Measure container height for responsive chart using ResizeObserver
+  useEffect(() => {
+    if (!chartContainerRef.current) return;
+    const observer = new ResizeObserver((entries) => {
+      for (let entry of entries) {
+        const height = entry.contentRect.height;
+        if (height > 0) setChartHeight(height);
+      }
+    });
+    observer.observe(chartContainerRef.current);
+    return () => observer.disconnect();
+  }, [activeTab]);
+
+  // Handle scroll to update center reading
+  const handleScroll = () => {
+    if (!scrollRef.current) return;
+    const currentZoom = zoomRef.current; // Use ref to get current zoom
+    const currentChartWidth = Math.max(800, chartData.length * 12 * currentZoom);
+    const scrollLeft = scrollRef.current.scrollLeft;
+    const marginLeft = 10;
+    const plotWidth = currentChartWidth - 20; // subtract left and right margins
+    const pointSpacing = plotWidth / (chartData.length - 1);
+    const centerIndex = Math.round((scrollLeft - marginLeft) / pointSpacing);
+    const clampedIndex = Math.max(0, Math.min(chartData.length - 1, centerIndex));
+
+    if (chartData[clampedIndex] && chartData[clampedIndex] !== centerReading) {
+      setCenterReading(chartData[clampedIndex]);
+    }
+  };
+
+  // Drag-to-scroll handlers for desktop
+  const createDragHandlers = (scrollRefToUse) => ({
+    onMouseDown: (e) => {
+      if (!scrollRefToUse.current) return;
+      dragRef.current = {
+        isDown: true,
+        startX: e.pageX - scrollRefToUse.current.offsetLeft,
+        scrollLeft: scrollRefToUse.current.scrollLeft,
+        target: scrollRefToUse.current
+      };
+      scrollRefToUse.current.style.cursor = 'grabbing';
+      scrollRefToUse.current.style.userSelect = 'none';
+    },
+    onMouseLeave: () => {
+      if (!scrollRefToUse.current) return;
+      dragRef.current.isDown = false;
+      scrollRefToUse.current.style.cursor = 'grab';
+      scrollRefToUse.current.style.userSelect = '';
+    },
+    onMouseUp: () => {
+      if (!scrollRefToUse.current) return;
+      dragRef.current.isDown = false;
+      scrollRefToUse.current.style.cursor = 'grab';
+      scrollRefToUse.current.style.userSelect = '';
+    },
+    onMouseMove: (e) => {
+      if (!dragRef.current.isDown || !scrollRefToUse.current) return;
+      e.preventDefault();
+      const x = e.pageX - scrollRefToUse.current.offsetLeft;
+      const walk = x - dragRef.current.startX;
+      scrollRefToUse.current.scrollLeft = dragRef.current.scrollLeft - walk;
+    }
+  });
+
+  const mainDragHandlers = createDragHandlers(scrollRef);
+  const hourlyDragHandlers = createDragHandlers(hourlyScrollRef);
+  const dailyDragHandlers = createDragHandlers(dailyScrollRef);
+  const pulseDragHandlers = createDragHandlers(pulseScrollRef);
+
+  useEffect(() => {
+    const ref = scrollRef.current;
+    if (ref) {
+      ref.addEventListener('scroll', handleScroll);
+      return () => ref.removeEventListener('scroll', handleScroll);
+    }
+  }, [chartWidth, activeTab, showHR]);
+
+  // Adjust scroll position when zoom changes to keep same reading centered
+  useEffect(() => {
+    if (!scrollRef.current || prevZoomRef.current === zoom) return;
+
+    const prevZoom = prevZoomRef.current;
+    const prevChartWidth = Math.max(800, chartData.length * 12 * prevZoom);
+
+    // Calculate current centered index using old chart width BEFORE it changes
+    const scrollLeft = scrollRef.current.scrollLeft;
+    const prevPlotWidth = prevChartWidth - 20;
+    const prevPointSpacing = prevPlotWidth / (chartData.length - 1);
+    const centerIndex = Math.round((scrollLeft - 10) / prevPointSpacing);
+
+    // Store the index and wait for DOM to update with new chart size
+    prevZoomRef.current = zoom;
+
+    // Use requestAnimationFrame to wait for the chart to re-render with new width
+    requestAnimationFrame(() => {
+      requestAnimationFrame(() => {
+        if (!scrollRef.current) return;
+        const newChartWidth = Math.max(800, chartData.length * 12 * zoom);
+        const newPlotWidth = newChartWidth - 20;
+        const newPointSpacing = newPlotWidth / (chartData.length - 1);
+        const newScrollLeft = 10 + centerIndex * newPointSpacing;
+
+        scrollRef.current.scrollLeft = newScrollLeft;
+      });
+    });
+  }, [zoom]);
+
+  // Handle scroll for hourly chart
+  const hourlyChartWidth = Math.max(400, hourlyData.length * 40);
+  const handleHourlyScroll = () => {
+    if (!hourlyScrollRef.current) return;
+    const scrollLeft = hourlyScrollRef.current.scrollLeft;
+    const marginLeft = 10;
+    const plotWidth = hourlyChartWidth - 20;
+    const pointSpacing = plotWidth / (hourlyData.length - 1);
+    const centerIndex = Math.round((scrollLeft - marginLeft) / pointSpacing);
+    const clampedIndex = Math.max(0, Math.min(hourlyData.length - 1, centerIndex));
+    if (hourlyData[clampedIndex] && hourlyData[clampedIndex] !== centerHourReading) {
+      setCenterHourReading(hourlyData[clampedIndex]);
+    }
+  };
+
+  useEffect(() => {
+    const ref = hourlyScrollRef.current;
+    if (ref) {
+      ref.addEventListener('scroll', handleHourlyScroll);
+      return () => ref.removeEventListener('scroll', handleHourlyScroll);
+    }
+  }, [analysisTab]);
+
+  // Handle scroll for daily variability chart
+  const dailyChartWidth = Math.max(400, dailyData.length * 50);
+  const handleDailyScroll = () => {
+    if (!dailyScrollRef.current) return;
+    const scrollLeft = dailyScrollRef.current.scrollLeft;
+    const marginLeft = 10;
+    const plotWidth = dailyChartWidth - 20;
+    const pointSpacing = plotWidth / (dailyData.length - 1);
+    const centerIndex = Math.round((scrollLeft - marginLeft) / pointSpacing);
+    const clampedIndex = Math.max(0, Math.min(dailyData.length - 1, centerIndex));
+    if (dailyData[clampedIndex] && dailyData[clampedIndex] !== centerDailyReading) {
+      setCenterDailyReading(dailyData[clampedIndex]);
+    }
+  };
+
+  useEffect(() => {
+    const ref = dailyScrollRef.current;
+    if (ref) {
+      ref.addEventListener('scroll', handleDailyScroll);
+      return () => ref.removeEventListener('scroll', handleDailyScroll);
+    }
+  }, [analysisTab]);
+
+  // Handle scroll for pulse pressure chart
+  const pulseChartWidth = Math.max(600, chartData.length * 8);
+  const handlePulseScroll = () => {
+    if (!pulseScrollRef.current) return;
+    const scrollLeft = pulseScrollRef.current.scrollLeft;
+    const marginLeft = 10;
+    const plotWidth = pulseChartWidth - 20;
+    const pointSpacing = plotWidth / (chartData.length - 1);
+    const centerIndex = Math.round((scrollLeft - marginLeft) / pointSpacing);
+    const clampedIndex = Math.max(0, Math.min(chartData.length - 1, centerIndex));
+    if (chartData[clampedIndex] && chartData[clampedIndex] !== centerPulseReading) {
+      setCenterPulseReading(chartData[clampedIndex]);
+    }
+  };
+
+  useEffect(() => {
+    const ref = pulseScrollRef.current;
+    if (ref) {
+      ref.addEventListener('scroll', handlePulseScroll);
+      return () => ref.removeEventListener('scroll', handlePulseScroll);
+    }
+  }, [analysisTab]);
+
+  const daytimeReadings = chartData.filter(d => !d.isNight);
+  const nightReadings = chartData.filter(d => d.isNight);
+
+  const avgDaySbp = Math.round(daytimeReadings.reduce((a, b) => a + b.sbp, 0) / daytimeReadings.length);
+  const avgDayDbp = Math.round(daytimeReadings.reduce((a, b) => a + b.dbp, 0) / daytimeReadings.length);
+  const avgNightSbp = Math.round(nightReadings.reduce((a, b) => a + b.sbp, 0) / nightReadings.length);
+  const avgNightDbp = Math.round(nightReadings.reduce((a, b) => a + b.dbp, 0) / nightReadings.length);
+  const maxSbp = Math.max(...chartData.map(d => d.sbp));
+  const minSbp = Math.min(...chartData.map(d => d.sbp));
+
+  const chartWidth = Math.max(800, chartData.length * 12 * zoom);
+  const selectedBounds = selectedDay ? getDayBounds(selectedDay, chartData) : null;
+
+  // Current week based on center reading
+  const currentWeekKey = centerReading ? getWeekKey(centerReading.date) : null;
+  const currentWeek = weeklyData.find(w => w.weekStart === currentWeekKey);
+
+  const scrollToDay = (date) => {
+    const bounds = getDayBounds(date, chartData);
+    if (bounds && scrollRef.current) {
+      const marginLeft = 10;
+      const plotWidth = chartWidth - 20;
+      const pointSpacing = plotWidth / (chartData.length - 1);
+      const scrollPos = marginLeft + bounds.start * pointSpacing;
+      scrollRef.current.scrollTo({ left: scrollPos, behavior: 'smooth' });
+    }
+    setSelectedDay(selectedDay === date ? null : date);
+  };
+
+  const formatDateLabel = (date) => {
+    const d = new Date(date);
+    return d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short' });
+  };
+
+  return (
+    <div className="w-full h-screen-safe flex flex-col bg-gray-100">
+      {/* Tab Bar */}
+      <div className="bg-gray-200 px-4 pt-2 flex-shrink-0">
+        <div className="flex gap-1">
+          <button
+            onClick={() => setActiveTab('chart')}
+            className={`px-6 py-3 text-sm font-medium rounded-t-lg ${
+              activeTab === 'chart'
+                ? 'bg-white text-gray-900'
+                : 'text-gray-500'
+            }`}
+          >
+            Chart
+          </button>
+          <button
+            onClick={() => setActiveTab('details')}
+            className={`px-6 py-3 text-sm font-medium rounded-t-lg ${
+              activeTab === 'details'
+                ? 'bg-white text-gray-900'
+                : 'text-gray-500'
+            }`}
+          >
+            Details
+          </button>
+          <button
+            onClick={() => setActiveTab('analysis')}
+            className={`px-6 py-3 text-sm font-medium rounded-t-lg ${
+              activeTab === 'analysis'
+                ? 'bg-white text-gray-900'
+                : 'text-gray-500'
+            }`}
+          >
+            CKD Analysis
+          </button>
+        </div>
+      </div>
+
+      {/* Chart Tab - Full Screen */}
+      {activeTab === 'chart' && (
+        <div className="flex-1 flex overflow-hidden bg-white">
+          {/* Main chart area */}
+          <div className="flex-1 flex flex-col overflow-hidden">
+            {/* Current Reading Display */}
+          <div className="flex-shrink-0 px-4 py-3 bg-white">
+            <div>
+              <div className="text-gray-500 mb-1">
+                <div className="text-sm font-medium">{centerReading?.date ? new Date(centerReading.date).toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' }) : ''}</div>
+                <div className="flex items-center gap-2">
+                  <span className="text-lg font-semibold text-gray-700">{centerReading?.time}</span>
+                  <span className={`px-2 py-0.5 rounded text-xs font-medium ${centerReading?.isNight ? 'bg-indigo-100 text-indigo-700' : 'bg-amber-100 text-amber-700'}`}>
+                    {centerReading?.isNight ? 'Sleeping' : 'Awake'}
+                  </span>
+                </div>
+              </div>
+              <div className="flex items-baseline gap-4">
+                <div className="flex items-baseline gap-1">
+                  <span className="text-3xl font-bold text-red-500">{centerReading?.sbp}</span>
+                  <span className="text-lg text-blue-500">/{centerReading?.dbp}</span>
+                  <span className="text-xs text-gray-400 ml-1">mmHg</span>
+                </div>
+                <div className="flex items-baseline gap-1">
+                  <span className="text-xl font-semibold text-teal-500">{centerReading?.hr}</span>
+                  <span className="text-xs text-gray-400">bpm</span>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          {/* Chart Area with Center Line */}
+          <div className="flex-1 relative overflow-hidden" ref={chartContainerRef}>
+            {/* Sticky Y-Axis - positioned to match chart scale (domain 50-180, margins 10px) */}
+            {(() => {
+              const margin = 10;
+              const plotHeight = chartHeight - margin * 2;
+              const range = 180 - 50; // 130
+              const getY = (val) => margin + ((180 - val) / range) * plotHeight;
+              return (
+                <div className="absolute left-0 top-0 bottom-0 w-10 z-20 pointer-events-none">
+                  <span className="absolute text-xs text-gray-400 text-right pr-2 w-full" style={{top: getY(180) - 6}}>180</span>
+                  <span className="absolute text-xs text-red-400 text-right pr-2 w-full font-medium" style={{top: getY(140) - 6}}>140</span>
+                  <span className="absolute text-xs text-orange-400 text-right pr-2 w-full font-medium" style={{top: getY(130) - 6}}>130</span>
+                  <span className="absolute text-xs text-blue-400 text-right pr-2 w-full font-medium" style={{top: getY(90) - 6}}>90</span>
+                  <span className="absolute text-xs text-gray-400 text-right pr-2 w-full" style={{top: getY(50) - 6}}>50</span>
+                </div>
+              );
+            })()}
+
+            {/* Center Line Indicator */}
+            <div className="absolute left-1/2 top-0 bottom-0 w-0.5 bg-gray-900 opacity-30 z-10 pointer-events-none" style={{transform: 'translateX(-50%)'}}></div>
+            <div className="absolute left-1/2 top-2 z-10 pointer-events-none" style={{transform: 'translateX(-50%)'}}>
+              <div className="w-3 h-3 bg-gray-900 opacity-30 rotate-45"></div>
+            </div>
+
+            <div ref={scrollRef} className="h-full scroll-container overflow-x-auto overflow-y-hidden flex" style={{WebkitOverflowScrolling: 'touch', cursor: 'grab'}} {...mainDragHandlers}>
+              <div style={{ minWidth: '50%', flexShrink: 0 }}></div>
+              <div style={{ width: chartWidth, height: chartHeight, flexShrink: 0 }}>
+                <ComposedChart width={chartWidth} height={chartHeight} data={chartData} margin={{ top: 10, right: 10, left: 10, bottom: 10 }}>
+                  <CartesianGrid strokeDasharray="3 3" stroke="#e5e7eb" />
+                  {nightZones.map((zone, i) => (
+                    <ReferenceArea key={`night-${i}`} x1={zone.start} x2={zone.end} fill="#818cf8" fillOpacity={0.25} />
+                  ))}
+                  {selectedBounds && (
+                    <ReferenceArea x1={selectedBounds.start} x2={selectedBounds.end} fill="#fef08a" fillOpacity={0.3} />
+                  )}
+                  {dayBoundaries.map((index, i) => (
+                    <ReferenceLine key={`day-${i}`} x={index} stroke="#9ca3af" strokeWidth={1} strokeDasharray="4 4" />
+                  ))}
+                  {noonIndices.map((index, i) => (
+                    <ReferenceLine key={`noon-${i}`} x={index} stroke="#eab308" strokeWidth={1} strokeDasharray="2 2" />
+                  ))}
+                  {medicationData.pillIndices.map((index, i) => (
+                    <ReferenceLine
+                      key={`pill-${i}`}
+                      x={index}
+                      stroke="#8b5cf6"
+                      strokeWidth={2}
+                      label={{
+                        position: 'top',
+                        content: ({ viewBox }) => (
+                          <g transform={`translate(${viewBox.x - 14}, 2)`}>
+                            <circle cx="14" cy="14" r="14" fill="#8b5cf6" />
+                            <g transform="translate(6, 6) scale(0.65)" fill="none" stroke="white" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round">
+                              <path d="m10.5 20.5 10-10a4.95 4.95 0 1 0-7-7l-10 10a4.95 4.95 0 1 0 7 7Z"/><path d="m8.5 8.5 7 7"/>
+                            </g>
+                          </g>
+                        )
+                      }}
+                    />
+                  ))}
+                  <ReferenceLine y={140} stroke="#ef4444" strokeDasharray="5 5" />
+                  <ReferenceLine y={130} stroke="#f97316" strokeDasharray="3 3" />
+                  <ReferenceLine y={90} stroke="#3b82f6" strokeDasharray="3 3" />
+                  <XAxis dataKey="index" hide />
+                  <YAxis domain={[50, 180]} hide />
+                  <Line type="monotone" dataKey="sbp" stroke="#ef4444" strokeWidth={2} dot={false} name="Systolic" />
+                  <Line type="monotone" dataKey="dbp" stroke="#3b82f6" strokeWidth={2} dot={false} name="Diastolic" />
+                  {showHR && (
+                    <Line type="monotone" dataKey="hr" stroke="#14b8a6" strokeWidth={1.5} strokeDasharray="4 2" dot={false} name="Heart Rate" />
+                  )}
+                </ComposedChart>
+              </div>
+              <div style={{ minWidth: '50%', flexShrink: 0 }}></div>
+            </div>
+
+            {/* Legend - Bottom of chart */}
+            <div className="absolute bottom-0 left-0 right-0 flex justify-center gap-4 py-2 bg-white/90 text-xs">
+              <div className="flex items-center gap-1">
+                <div className="w-2 h-2 rounded-full bg-red-500"></div>
+                <span className="text-gray-500">Sys</span>
+              </div>
+              <div className="flex items-center gap-1">
+                <div className="w-2 h-2 rounded-full bg-blue-500"></div>
+                <span className="text-gray-500">Dia</span>
+              </div>
+              {showHR && (
+                <div className="flex items-center gap-1">
+                  <div className="w-2 h-2 rounded-full bg-teal-500"></div>
+                  <span className="text-gray-500">HR</span>
+                </div>
+              )}
+              <div className="flex items-center gap-1">
+                <div className="w-2 h-0.5 bg-yellow-500"></div>
+                <span className="text-gray-500">Noon</span>
+              </div>
+              <div className="flex items-center gap-1">
+                <div className="w-2 h-2 bg-indigo-200 rounded"></div>
+                <span className="text-gray-500">Sleep</span>
+              </div>
+              <div className="flex items-center gap-1">
+                <div className="w-2 h-2 rounded-full bg-violet-500"></div>
+                <span className="text-gray-500">Meds</span>
+              </div>
+            </div>
+          </div>
+
+          {/* Bottom Controls */}
+          <div className="flex-shrink-0 bg-white border-t border-gray-200">
+            {/* Row 1: Day Picker */}
+            <div className="px-3 py-2 border-b border-gray-100 overflow-x-auto scroll-hide">
+              <div className="flex gap-2 flex-nowrap">
+                {uniqueDates.map(date => (
+                  <button
+                    key={date}
+                    onClick={() => scrollToDay(date)}
+                    className={`px-4 py-2.5 rounded-full text-sm font-medium whitespace-nowrap transition-all ${
+                      selectedDay === date
+                        ? 'bg-gray-900 text-white'
+                        : 'bg-gray-100 text-gray-600 active:bg-gray-200'
+                    }`}
+                  >
+                    {formatDateLabel(date)}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            {/* Row 2: Zoom & HR Toggle */}
+            <div className="px-3 py-3 flex items-center justify-between">
+              <div className="flex items-center gap-2">
+                <button onClick={() => setZoom(Math.max(0.5, zoom - 0.5))} className="w-12 h-12 rounded-full bg-gray-100 text-xl font-bold active:bg-gray-200">−</button>
+                <span className="text-sm font-medium w-10 text-center text-gray-500">{zoom}x</span>
+                <button onClick={() => setZoom(Math.min(4, zoom + 0.5))} className="w-12 h-12 rounded-full bg-gray-100 text-xl font-bold active:bg-gray-200">+</button>
+              </div>
+
+              <button
+                onClick={() => setShowHR(!showHR)}
+                className={`px-5 py-3 rounded-full text-sm font-medium transition-all ${showHR ? 'bg-teal-500 text-white' : 'bg-gray-100 text-gray-600'}`}
+              >
+                Heart Rate
+              </button>
+              <button
+                onClick={() => setShowSidebar(!showSidebar)}
+                className={`hidden lg:block px-5 py-3 rounded-full text-sm font-medium transition-all ${showSidebar ? 'bg-indigo-500 text-white' : 'bg-gray-100 text-gray-600'}`}
+              >
+                Weekly
+              </button>
+            </div>
+          </div>
+          </div>
+
+          {/* Sidebar - hidden on mobile, toggleable on lg+ */}
+          {showSidebar && (
+            <div className="hidden lg:flex w-72 flex-shrink-0 border-l border-gray-200 overflow-y-auto bg-white p-4">
+              <WeeklySummary week={currentWeek} />
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* Details Tab */}
+      {activeTab === 'details' && (
+        <div className="flex-1 overflow-y-auto bg-white">
+          <div className="max-w-2xl mx-auto px-4 py-6 space-y-6">
+            <div>
+              <h1 className="text-2xl font-bold text-gray-900">Blood Pressure Over Time</h1>
+              <p className="text-gray-500 mt-1">Joanne Sparkes</p>
+              <p className="text-gray-400 text-sm">{new Date(uniqueDates[0]).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })} – {new Date(uniqueDates[uniqueDates.length - 1]).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })}</p>
+            </div>
+
+            <div className="space-y-3">
+              <div className="flex justify-between items-center p-4 rounded-2xl bg-gray-50">
+                <div>
+                  <div className="text-gray-900 font-medium">Daytime Average</div>
+                  <div className="text-xs text-gray-500 mt-1">{daytimeReadings.length} readings</div>
+                </div>
+                <div className="text-3xl font-bold text-amber-600">{avgDaySbp}/{avgDayDbp}</div>
+              </div>
+              <div className="flex justify-between items-center p-4 rounded-2xl bg-gray-50">
+                <div>
+                  <div className="text-gray-900 font-medium">Night Average</div>
+                  <div className="text-xs text-gray-500 mt-1">{nightReadings.length} readings</div>
+                </div>
+                <div className="text-3xl font-bold text-indigo-600">{avgNightSbp}/{avgNightDbp}</div>
+              </div>
+              <div className="flex gap-3">
+                <div className="flex-1 flex justify-between items-center p-4 rounded-2xl bg-gray-50">
+                  <div className="text-sm text-gray-500">Highest</div>
+                  <div className="text-xl font-bold text-red-500">{maxSbp}</div>
+                </div>
+                <div className="flex-1 flex justify-between items-center p-4 rounded-2xl bg-gray-50">
+                  <div className="text-sm text-gray-500">Lowest</div>
+                  <div className="text-xl font-bold text-green-500">{minSbp}</div>
+                </div>
+              </div>
+            </div>
+
+            <div className="p-5 rounded-2xl bg-orange-50">
+              <div className="font-semibold text-gray-900 text-lg">Non-Dipping Pattern</div>
+              <div className="text-gray-600 mt-2 leading-relaxed">
+                Night-time BP ({avgNightSbp}/{avgNightDbp}) should be 10-20% lower than daytime ({avgDaySbp}/{avgDayDbp}).
+              </div>
+              <div className="text-orange-600 font-semibold mt-2">
+                Current dip: {Math.round((1 - avgNightSbp/avgDaySbp) * 100)}% systolic
+              </div>
+            </div>
+
+            <div className="p-5 rounded-2xl bg-gray-50">
+              <h2 className="text-lg font-semibold text-gray-900 mb-4">Key Observations</h2>
+              <div className="space-y-4">
+                <div className="flex gap-3">
+                  <div className="w-2 h-2 rounded-full bg-red-500 mt-2 flex-shrink-0"></div>
+                  <div>
+                    <div className="font-medium text-gray-900">Dec 31, 16:52</div>
+                    <div className="text-gray-500">Highest reading of 173/93 mmHg (Stage 2 hypertension)</div>
+                  </div>
+                </div>
+                <div className="flex gap-3">
+                  <div className="w-2 h-2 rounded-full bg-orange-500 mt-2 flex-shrink-0"></div>
+                  <div>
+                    <div className="font-medium text-gray-900">Dec 27, evening</div>
+                    <div className="text-gray-500">Sustained elevation with multiple readings above 150 systolic</div>
+                  </div>
+                </div>
+                <div className="flex gap-3">
+                  <div className="w-2 h-2 rounded-full bg-amber-500 mt-2 flex-shrink-0"></div>
+                  <div>
+                    <div className="font-medium text-gray-900">Jan 3, early morning</div>
+                    <div className="text-gray-500">High readings of 161/87 and 158/89 around 6:30-6:50am</div>
+                  </div>
+                </div>
+                <div className="flex gap-3">
+                  <div className="w-2 h-2 rounded-full bg-indigo-500 mt-2 flex-shrink-0"></div>
+                  <div>
+                    <div className="font-medium text-gray-900">Night-time readings</div>
+                    <div className="text-gray-500">Don't show expected 10-20% dip from daytime values</div>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <div className="text-center text-sm text-gray-400 py-4">
+              {chartData.length} total measurements
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Analysis Tab */}
+      {activeTab === 'analysis' && (
+        <div className="flex-1 overflow-y-auto bg-white" style={{overscrollBehavior: 'contain'}}>
+          {/* Sub-tabs - horizontally scrollable */}
+          <div className="bg-white border-b border-gray-100 px-4 py-3 overflow-x-auto scroll-hide sticky top-0 z-10 flex-shrink-0" style={{overscrollBehavior: 'none'}}>
+            <div className="flex gap-2 flex-nowrap">
+              {['overview', 'circadian', 'variability', 'pulse'].map(tab => (
+                <button
+                  key={tab}
+                  onClick={() => setAnalysisTab(tab)}
+                  className={`px-4 py-2.5 rounded-full text-sm font-medium whitespace-nowrap ${
+                    analysisTab === tab
+                      ? 'bg-gray-900 text-white'
+                      : 'bg-gray-100 text-gray-600'
+                  }`}
+                >
+                  {tab.charAt(0).toUpperCase() + tab.slice(1)}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          <div className="px-4 py-6 space-y-6 max-w-3xl mx-auto">
+            {/* Overview */}
+            {analysisTab === 'overview' && (
+              <div className="space-y-6">
+                {/* CKD Alert */}
+                <div className="flex items-start gap-4 p-5 rounded-2xl bg-red-50">
+                  <div className="w-10 h-10 rounded-full bg-red-100 flex items-center justify-center flex-shrink-0">
+                    <AlertTriangle className="w-5 h-5 text-red-500" />
+                  </div>
+                  <div>
+                    <h3 className="font-semibold text-gray-900">CKD-Specific Concerns</h3>
+                    <div className="mt-2 text-sm text-gray-600 space-y-1">
+                      <p>• Only <strong className="text-gray-900">{ckdMetrics.percentAtTarget}%</strong> of readings meet CKD target (&lt;130/80)</p>
+                      <p>• Non-dipping pattern: <strong className="text-gray-900">{ckdMetrics.dipPercent}%</strong> (healthy: 10-20%)</p>
+                      <p>• BP variability SD: <strong className="text-gray-900">{ckdMetrics.sd} mmHg</strong></p>
+                      <p>• <strong className="text-gray-900">{ckdMetrics.above160}</strong> readings ≥160 mmHg (Stage 2)</p>
+                    </div>
+                  </div>
+                </div>
+                <div>
+                  <h2 className="text-xl font-semibold text-gray-900 mb-2">BP vs CKD Targets</h2>
+                  <p className="text-gray-500 mb-6">KDIGO recommends BP below 130/80 mmHg for CKD patients.</p>
+
+                  <div className="space-y-3 mb-6">
+                    <div className="flex justify-between items-center p-4 rounded-2xl bg-gray-50">
+                      <div className="text-gray-500">Average BP</div>
+                      <div className="text-2xl font-bold text-gray-900">{ckdMetrics.meanSbp}<span className="text-lg text-gray-400">/75</span></div>
+                    </div>
+                    <div className="flex justify-between items-center p-4 rounded-2xl bg-gray-50">
+                      <div className="text-gray-500">At Target</div>
+                      <div className="text-2xl font-bold text-gray-900">{ckdMetrics.percentAtTarget}<span className="text-lg text-gray-400">%</span></div>
+                    </div>
+                    <div className="flex justify-between items-center p-4 rounded-2xl bg-gray-50">
+                      <div className="text-gray-500">≥140 mmHg</div>
+                      <div className="text-2xl font-bold text-gray-900">{ckdMetrics.above140}</div>
+                    </div>
+                  </div>
+
+                  <div className="flex flex-col md:flex-row items-center gap-6 p-6 rounded-2xl bg-gray-50">
+                    <div className="w-44 h-44">
+                      <ResponsiveContainer>
+                        <PieChart>
+                          <Pie data={bpDistribution} dataKey="value" cx="50%" cy="50%" outerRadius={65} strokeWidth={0}>
+                            {bpDistribution.map((entry, i) => <Cell key={i} fill={entry.color} />)}
+                          </Pie>
+                          <Tooltip />
+                        </PieChart>
+                      </ResponsiveContainer>
+                    </div>
+                    <div className="space-y-2 text-sm">
+                      {bpDistribution.map((item, i) => (
+                        <div key={i} className="flex items-center gap-3">
+                          <div className="w-3 h-3 rounded-full" style={{backgroundColor: item.color}}></div>
+                          <span className="text-gray-600">{item.name}</span>
+                          <span className="text-gray-900 font-medium ml-auto">{item.value}</span>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                </div>
+
+                <div>
+                  <h2 className="text-xl font-semibold text-gray-900 mb-6">Why This Matters for CKD</h2>
+                  <div className="space-y-4">
+                    <div className="p-5 rounded-2xl border border-gray-100 hover:border-gray-200 transition-colors">
+                      <div className="flex items-start gap-4">
+                        <div className="w-10 h-10 rounded-full bg-blue-50 flex items-center justify-center flex-shrink-0"><Target className="w-5 h-5 text-blue-500" /></div>
+                        <div>
+                          <h3 className="font-medium text-gray-900">Stricter BP Targets</h3>
+                          <p className="text-gray-500 mt-1 text-sm leading-relaxed">Unlike the general 140/90 threshold, CKD patients benefit from tighter control at &lt;130/80. Each 10 mmHg reduction in systolic BP can slow eGFR decline by 1-2 ml/min/year.</p>
+                        </div>
+                      </div>
+                    </div>
+                    <div className="p-5 rounded-2xl border border-gray-100 hover:border-gray-200 transition-colors">
+                      <div className="flex items-start gap-4">
+                        <div className="w-10 h-10 rounded-full bg-purple-50 flex items-center justify-center flex-shrink-0"><Moon className="w-5 h-5 text-purple-500" /></div>
+                        <div>
+                          <h3 className="font-medium text-gray-900">Non-Dipping Risk</h3>
+                          <p className="text-gray-500 mt-1 text-sm leading-relaxed">The {ckdMetrics.dipPercent}% night dip is below the healthy 10-20% range. Non-dipping in CKD is associated with faster kidney function decline and higher cardiovascular risk.</p>
+                        </div>
+                      </div>
+                    </div>
+                    <div className="p-5 rounded-2xl border border-gray-100 hover:border-gray-200 transition-colors">
+                      <div className="flex items-start gap-4">
+                        <div className="w-10 h-10 rounded-full bg-amber-50 flex items-center justify-center flex-shrink-0"><TrendingUp className="w-5 h-5 text-amber-500" /></div>
+                        <div>
+                          <h3 className="font-medium text-gray-900">Variability Concerns</h3>
+                          <p className="text-gray-500 mt-1 text-sm leading-relaxed">High BP variability (SD: {ckdMetrics.sd} mmHg) independently predicts CKD progression. Consistent control is as important as hitting targets.</p>
+                        </div>
+                      </div>
+                    </div>
+                    <div className="p-5 rounded-2xl border border-gray-100 hover:border-gray-200 transition-colors">
+                      <div className="flex items-start gap-4">
+                        <div className="w-10 h-10 rounded-full bg-green-50 flex items-center justify-center flex-shrink-0"><Pill className="w-5 h-5 text-green-500" /></div>
+                        <div>
+                          <h3 className="font-medium text-gray-900">Medication Timing</h3>
+                          <p className="text-gray-500 mt-1 text-sm leading-relaxed">The non-dipping pattern and morning surge ({ckdMetrics.morningSurge} mmHg) may respond to taking at least one BP medication at bedtime (chronotherapy).</p>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+
+                {/* Summary for GP */}
+                <div>
+                  <h2 className="text-xl font-semibold text-gray-900 mb-4">Summary for GP Discussion</h2>
+                  <p className="text-gray-500 mb-4">Copy or print this summary for your appointment.</p>
+
+                  <div className="p-6 rounded-2xl bg-gray-50 space-y-6">
+                    <div>
+                      <h3 className="text-xs font-medium text-gray-400 uppercase tracking-wide mb-2">Patient Details</h3>
+                      <div className="text-sm text-gray-700 space-y-1">
+                        <p><span className="text-gray-500">Patient:</span> Joanne Sparkes, 66F</p>
+                        <p><span className="text-gray-500">Period:</span> 24 Dec 2025 – 3 Jan 2026 ({chartData.length} readings)</p>
+                        <p><span className="text-gray-500">Device:</span> Hilo (Aktiia) continuous BP monitor</p>
+                      </div>
+                    </div>
+
+                    <div className="border-t border-gray-200 pt-6">
+                      <h3 className="text-xs font-medium text-gray-400 uppercase tracking-wide mb-3">Key Findings</h3>
+                      <div className="space-y-3 text-sm">
+                        <div className="flex justify-between items-center py-2 border-b border-gray-100">
+                          <span className="text-gray-600">Mean BP</span>
+                          <span className="font-semibold text-gray-900">{ckdMetrics.meanSbp}/75 mmHg</span>
+                        </div>
+                        <div className="flex justify-between items-center py-2 border-b border-gray-100">
+                          <span className="text-gray-600">At CKD target</span>
+                          <span className="font-semibold text-gray-900">{ckdMetrics.percentAtTarget}%</span>
+                        </div>
+                        <div className="flex justify-between items-center py-2 border-b border-gray-100">
+                          <span className="text-gray-600">Night dip</span>
+                          <span className="font-semibold text-gray-900">{ckdMetrics.dipPercent}%</span>
+                        </div>
+                        <div className="flex justify-between items-center py-2 border-b border-gray-100">
+                          <span className="text-gray-600">Morning surge</span>
+                          <span className="font-semibold text-gray-900">{ckdMetrics.morningSurge} mmHg</span>
+                        </div>
+                        <div className="flex justify-between items-center py-2 border-b border-gray-100">
+                          <span className="text-gray-600">Variability SD</span>
+                          <span className="font-semibold text-gray-900">{ckdMetrics.sd} mmHg</span>
+                        </div>
+                        <div className="flex justify-between items-center py-2 border-b border-gray-100">
+                          <span className="text-gray-600">Variability ARV</span>
+                          <span className="font-semibold text-gray-900">{ckdMetrics.arv} mmHg</span>
+                        </div>
+                        <div className="flex justify-between items-center py-2 border-b border-gray-100">
+                          <span className="text-gray-600">Pulse pressure</span>
+                          <span className="font-semibold text-gray-900">{ckdMetrics.avgPulsePressure} mmHg</span>
+                        </div>
+                        <div className="flex justify-between items-center py-2">
+                          <span className="text-gray-600">Stage 2 readings (≥160)</span>
+                          <span className="font-semibold text-gray-900">{ckdMetrics.above160}</span>
+                        </div>
+                      </div>
+                    </div>
+
+                    <div className="border-t border-gray-200 pt-6">
+                      <h3 className="text-xs font-medium text-gray-400 uppercase tracking-wide mb-3">Considerations for Review</h3>
+                      <ul className="text-sm text-gray-700 space-y-2">
+                        <li className="flex items-start gap-2">
+                          <ArrowRight className="w-4 h-4 text-gray-400 mt-0.5 flex-shrink-0" />
+                          <span>Sleep apnoea screening (non-dipping pattern)</span>
+                        </li>
+                        <li className="flex items-start gap-2">
+                          <ArrowRight className="w-4 h-4 text-gray-400 mt-0.5 flex-shrink-0" />
+                          <span>Chronotherapy (evening dosing of BP medication)</span>
+                        </li>
+                        <li className="flex items-start gap-2">
+                          <ArrowRight className="w-4 h-4 text-gray-400 mt-0.5 flex-shrink-0" />
+                          <span>Medication review for 24-hour coverage</span>
+                        </li>
+                        <li className="flex items-start gap-2">
+                          <ArrowRight className="w-4 h-4 text-gray-400 mt-0.5 flex-shrink-0" />
+                          <span>Sodium restriction counselling</span>
+                        </li>
+                      </ul>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {/* Circadian */}
+            {analysisTab === 'circadian' && (
+              <div className="space-y-6">
+                <div>
+                  <h2 className="text-xl font-semibold text-gray-900 mb-4">24-Hour BP Pattern</h2>
+
+                  {/* Current Hour Reading Display */}
+                  <div className="p-4 bg-gray-50 rounded-2xl mb-4">
+                    <div className="flex items-center justify-between">
+                      <div>
+                        <div className="text-lg font-semibold text-gray-700">{centerHourReading?.hourLabel || '00:00'}</div>
+                        <div className="text-xs text-gray-500 mt-1">{centerHourReading?.count || 0} readings</div>
+                      </div>
+                      <div className="flex items-baseline gap-3">
+                        <div>
+                          <span className="text-2xl font-bold text-red-500">{centerHourReading?.avgSbp || '-'}</span>
+                          <span className="text-lg text-blue-500">/{centerHourReading?.avgDbp || '-'}</span>
+                          <span className="text-xs text-gray-400 ml-1">mmHg</span>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Scrollable Chart */}
+                  <div className="relative rounded-2xl bg-gray-50 overflow-hidden" style={{height: 220}}>
+                    {/* Center Line */}
+                    <div className="absolute left-1/2 top-0 bottom-0 w-0.5 bg-gray-900 opacity-30 z-10 pointer-events-none" style={{transform: 'translateX(-50%)'}}></div>
+                    <div className="absolute left-1/2 top-2 z-10 pointer-events-none" style={{transform: 'translateX(-50%)'}}>
+                      <div className="w-3 h-3 bg-gray-900 opacity-30 rotate-45"></div>
+                    </div>
+
+                    <div ref={hourlyScrollRef} className="h-full overflow-x-auto scroll-hide flex" style={{WebkitOverflowScrolling: 'touch', cursor: 'grab'}} {...hourlyDragHandlers}>
+                      <div style={{ minWidth: '50%', flexShrink: 0 }}></div>
+                      <div style={{ width: hourlyChartWidth, height: '100%', flexShrink: 0 }}>
+                        <ComposedChart width={hourlyChartWidth} height={220} data={hourlyData} margin={{ top: 10, right: 10, left: 10, bottom: 10 }}>
+                          <CartesianGrid strokeDasharray="3 3" stroke="#e5e7eb" />
+                          {hourlyData.map((d, i) => (
+                            (d.hour >= 23 || d.hour < 6) && <ReferenceArea key={`hour-night-${i}`} x1={i - 0.5} x2={i + 0.5} fill="#818cf8" fillOpacity={0.25} />
+                          ))}
+                          <XAxis dataKey="hourLabel" hide />
+                          <YAxis domain={[60, 150]} hide />
+                          <ReferenceLine y={130} stroke="#ef4444" strokeDasharray="5 5" />
+                          <Bar dataKey="avgSbp" fill="#ef4444" radius={[4, 4, 0, 0]} name="Avg Systolic" />
+                          <Bar dataKey="avgDbp" fill="#3b82f6" radius={[4, 4, 0, 0]} name="Avg Diastolic" />
+                        </ComposedChart>
+                      </div>
+                      <div style={{ minWidth: '50%', flexShrink: 0 }}></div>
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-2 gap-3 mt-4">
+                    <div className="flex justify-between items-center p-4 rounded-2xl bg-gray-50">
+                      <div className="text-sm text-gray-500">Day Mean</div>
+                      <div className="text-xl font-bold text-gray-900">{ckdMetrics.dayMean}</div>
+                    </div>
+                    <div className="flex justify-between items-center p-4 rounded-2xl bg-gray-50">
+                      <div className="text-sm text-gray-500">Night Mean</div>
+                      <div className="text-xl font-bold text-gray-900">{ckdMetrics.nightMean}</div>
+                    </div>
+                    <div className="flex justify-between items-center p-4 rounded-2xl bg-gray-50">
+                      <div className="text-sm text-gray-500">Night Dip</div>
+                      <div className="text-xl font-bold text-gray-900">{ckdMetrics.dipPercent}%</div>
+                    </div>
+                    <div className="flex justify-between items-center p-4 rounded-2xl bg-gray-50">
+                      <div className="text-sm text-gray-500">Morning Surge</div>
+                      <div className="text-xl font-bold text-gray-900">{ckdMetrics.morningSurge}</div>
+                    </div>
+                  </div>
+                </div>
+
+                <div>
+                  <h2 className="text-xl font-semibold text-gray-900 mb-4">Understanding the Non-Dipping Pattern</h2>
+                  <div className="p-5 rounded-2xl bg-red-50 mb-6">
+                    <div className="flex items-start gap-3">
+                      <div className="w-8 h-8 rounded-full bg-red-100 flex items-center justify-center flex-shrink-0"><Moon className="w-4 h-4 text-red-500" /></div>
+                      <div>
+                        <h3 className="font-medium text-gray-900">Current Pattern: Non-Dipper</h3>
+                        <p className="text-gray-600 mt-1 text-sm leading-relaxed">Night BP is only {ckdMetrics.dipPercent}% lower than daytime. This pattern is found in 60-80% of CKD patients and indicates impaired kidney function in regulating BP.</p>
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                    <div className="p-5 rounded-2xl border border-gray-100">
+                      <h3 className="font-medium text-gray-900 mb-3">Possible Causes in CKD</h3>
+                      <ul className="text-sm text-gray-500 space-y-2">
+                        <li>• Sodium retention and volume overload</li>
+                        <li>• Autonomic nervous system dysfunction</li>
+                        <li>• Sleep apnoea (very common with CKD)</li>
+                        <li>• Disrupted circadian hormone rhythms</li>
+                        <li>• Medication timing issues</li>
+                      </ul>
+                    </div>
+                    <div className="p-5 rounded-2xl border border-gray-100">
+                      <h3 className="font-medium text-gray-900 mb-3">What to Discuss with the Doctor</h3>
+                      <ul className="text-sm text-gray-500 space-y-2">
+                        <li className="flex items-start gap-2"><Check className="w-4 h-4 text-green-500 mt-0.5 flex-shrink-0" /><span><strong className="text-gray-700">Sleep study referral</strong> — sleep apnoea screening</span></li>
+                        <li className="flex items-start gap-2"><Check className="w-4 h-4 text-green-500 mt-0.5 flex-shrink-0" /><span><strong className="text-gray-700">Chronotherapy</strong> — taking BP meds at bedtime</span></li>
+                        <li className="flex items-start gap-2"><Check className="w-4 h-4 text-green-500 mt-0.5 flex-shrink-0" /><span><strong className="text-gray-700">Sodium restriction</strong> — aim for &lt;2g/day</span></li>
+                        <li className="flex items-start gap-2"><Check className="w-4 h-4 text-green-500 mt-0.5 flex-shrink-0" /><span><strong className="text-gray-700">Diuretic timing</strong> — if applicable</span></li>
+                      </ul>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {/* Variability */}
+            {analysisTab === 'variability' && (
+              <div className="space-y-6">
+                <div>
+                  <h2 className="text-xl font-semibold text-gray-900 mb-2">BP Variability</h2>
+                  <p className="text-gray-500 mb-4">High variability independently predicts CKD progression.</p>
+
+                  {/* Current Day Reading Display */}
+                  <div className="p-4 bg-gray-50 rounded-2xl mb-4">
+                    <div className="flex items-center justify-between">
+                      <div>
+                        <div className="text-lg font-semibold text-gray-700">{centerDailyReading?.fullDate ? new Date(centerDailyReading.fullDate).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' }) : '-'}</div>
+                        <div className="text-xs text-gray-500 mt-1">Range: {centerDailyReading?.range || 0} mmHg</div>
+                      </div>
+                      <div className="flex items-baseline gap-3">
+                        <div className="text-right">
+                          <div className="text-xs text-gray-500">Min / Avg / Max</div>
+                          <div className="flex items-baseline gap-1">
+                            <span className="text-lg font-bold text-blue-500">{centerDailyReading?.minSbp || '-'}</span>
+                            <span className="text-gray-400">/</span>
+                            <span className="text-lg font-bold text-red-500">{centerDailyReading?.avgSbp || '-'}</span>
+                            <span className="text-gray-400">/</span>
+                            <span className="text-lg font-bold text-yellow-500">{centerDailyReading?.maxSbp || '-'}</span>
+                          </div>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Scrollable Chart */}
+                  <div className="relative rounded-2xl bg-gray-50 overflow-hidden" style={{height: 200}}>
+                    {/* Center Line */}
+                    <div className="absolute left-1/2 top-0 bottom-0 w-0.5 bg-gray-900 opacity-30 z-10 pointer-events-none" style={{transform: 'translateX(-50%)'}}></div>
+                    <div className="absolute left-1/2 top-2 z-10 pointer-events-none" style={{transform: 'translateX(-50%)'}}>
+                      <div className="w-3 h-3 bg-gray-900 opacity-30 rotate-45"></div>
+                    </div>
+
+                    <div ref={dailyScrollRef} className="h-full overflow-x-auto scroll-hide flex" style={{WebkitOverflowScrolling: 'touch', cursor: 'grab'}} {...dailyDragHandlers}>
+                      <div style={{ minWidth: '50%', flexShrink: 0 }}></div>
+                      <div style={{ width: dailyChartWidth, height: '100%', flexShrink: 0 }}>
+                        <ComposedChart width={dailyChartWidth} height={200} data={dailyData} margin={{ top: 10, right: 10, left: 10, bottom: 10 }}>
+                          <CartesianGrid strokeDasharray="3 3" stroke="#e5e7eb" />
+                          <XAxis dataKey="date" hide />
+                          <YAxis domain={[90, 180]} hide />
+                          <ReferenceLine y={130} stroke="#ef4444" strokeDasharray="5 5" />
+                          <Bar dataKey="minSbp" stackId="a" fill="#3b82f6" radius={[4, 4, 0, 0]} name="Min" />
+                          <Bar dataKey="range" stackId="a" fill="#fbbf24" radius={[4, 4, 0, 0]} name="Range" />
+                          <Line type="monotone" dataKey="avgSbp" stroke="#ef4444" strokeWidth={2} dot={{fill:'#ef4444', r: 3}} name="Avg" />
+                        </ComposedChart>
+                      </div>
+                      <div style={{ minWidth: '50%', flexShrink: 0 }}></div>
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-2 gap-3 mt-4">
+                    <div className="flex justify-between items-center p-4 rounded-2xl bg-gray-50">
+                      <div className="text-sm text-gray-500">SD (mmHg)</div>
+                      <div className="text-xl font-bold text-gray-900">{ckdMetrics.sd}</div>
+                    </div>
+                    <div className="flex justify-between items-center p-4 rounded-2xl bg-gray-50">
+                      <div className="text-sm text-gray-500">ARV (mmHg)</div>
+                      <div className="text-xl font-bold text-gray-900">{ckdMetrics.arv}</div>
+                    </div>
+                    <div className="flex justify-between items-center p-4 rounded-2xl bg-gray-50">
+                      <div className="text-sm text-gray-500">Total Range</div>
+                      <div className="text-xl font-bold text-gray-900">{Math.max(...chartData.map(d => d.sbp)) - Math.min(...chartData.map(d => d.sbp))}</div>
+                    </div>
+                    <div className="flex justify-between items-center p-4 rounded-2xl bg-gray-50">
+                      <div className="text-sm text-gray-500">Max Daily</div>
+                      <div className="text-xl font-bold text-gray-900">{Math.max(...dailyData.map(d => d.range))}</div>
+                    </div>
+                  </div>
+                </div>
+
+                <div>
+                  <h2 className="text-xl font-semibold text-gray-900 mb-4">What the Variability Means</h2>
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mb-6">
+                    <div className="p-5 rounded-2xl border border-gray-100">
+                      <h3 className="font-medium text-gray-900">SD of {ckdMetrics.sd} mmHg</h3>
+                      <p className="text-gray-500 mt-2 text-sm leading-relaxed">A standard deviation above 10-12 mmHg suggests concerning variability. Studies link each 5 mmHg increase in SD to 20-30% higher risk of CKD progression.</p>
+                    </div>
+                    <div className="p-5 rounded-2xl border border-gray-100">
+                      <h3 className="font-medium text-gray-900">ARV of {ckdMetrics.arv} mmHg</h3>
+                      <p className="text-gray-500 mt-2 text-sm leading-relaxed">Average Real Variability measures reading-to-reading changes. Values above 10-11 mmHg are associated with increased kidney and cardiovascular events.</p>
+                    </div>
+                  </div>
+
+                  <h3 className="font-medium text-gray-900 mb-4">Reducing Variability</h3>
+                  <div className="space-y-3">
+                    <div className="p-4 rounded-2xl bg-gray-50">
+                      <h4 className="font-medium text-gray-900 mb-1">Medication</h4>
+                      <p className="text-sm text-gray-500">Long-acting medications (24h coverage) tend to reduce variability more than short-acting ones.</p>
+                    </div>
+                    <div className="p-4 rounded-2xl bg-gray-50">
+                      <h4 className="font-medium text-gray-900 mb-1">Lifestyle</h4>
+                      <p className="text-sm text-gray-500">Consistent sleep schedule, reduced sodium, limited alcohol, and stress management help.</p>
+                    </div>
+                    <div className="p-4 rounded-2xl bg-gray-50">
+                      <h4 className="font-medium text-gray-900 mb-1">Measurement</h4>
+                      <p className="text-sm text-gray-500">Some readings may be situational (stress, activity). Look for patterns rather than isolated spikes.</p>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {/* Pulse Pressure */}
+            {analysisTab === 'pulse' && (
+              <div className="space-y-6">
+                <div>
+                  <h2 className="text-xl font-semibold text-gray-900 mb-2">Pulse Pressure Analysis</h2>
+                  <p className="text-gray-500 mb-4">Pulse pressure indicates arterial stiffness. Elevated PP (&gt;60 mmHg) is concerning in CKD.</p>
+
+                  {/* Current Reading Display */}
+                  <div className="p-4 bg-gray-50 rounded-2xl mb-4">
+                    <div className="flex items-start justify-between">
+                      <div>
+                        <div className="text-sm font-medium text-gray-500">{centerPulseReading?.date ? new Date(centerPulseReading.date).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' }) : '-'}</div>
+                        <div className="flex items-center gap-2">
+                          <span className="text-lg font-semibold text-gray-700">{centerPulseReading?.time || '-'}</span>
+                          <span className={`px-2 py-0.5 rounded text-xs ${centerPulseReading?.isNight ? 'bg-indigo-100 text-indigo-700' : 'bg-amber-100 text-amber-700'}`}>
+                            {centerPulseReading?.isNight ? 'Sleeping' : 'Awake'}
+                          </span>
+                        </div>
+                        <div className="mt-2">
+                          <span className="text-3xl font-bold text-teal-500">{centerPulseReading?.pulsePressure || '-'}</span>
+                          <span className="text-xs text-gray-500 ml-1">mmHg pulse pressure</span>
+                        </div>
+                      </div>
+                      <div className="flex items-baseline gap-1">
+                        <span className="text-3xl font-bold text-red-500">{centerPulseReading?.sbp || '-'}</span>
+                        <span className="text-lg text-blue-500">/{centerPulseReading?.dbp || '-'}</span>
+                        <span className="text-xs text-gray-400 ml-1">mmHg</span>
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Scrollable Chart */}
+                  <div className="relative rounded-2xl bg-gray-50 overflow-hidden" style={{height: 200}}>
+                    {/* Sticky Y-Axis */}
+                    {(() => {
+                      const margin = 10;
+                      const plotHeight = 200 - margin * 2;
+                      const range = 90 - 30;
+                      const getY = (val) => margin + ((90 - val) / range) * plotHeight;
+                      const minPP = Math.min(...chartData.map(d => d.pulsePressure));
+                      const maxPP = Math.max(...chartData.map(d => d.pulsePressure));
+                      return (
+                        <div className="absolute left-0 top-0 bottom-0 w-10 z-20 pointer-events-none">
+                          <span className="absolute text-xs text-orange-500 font-medium text-right pr-2 w-full" style={{top: getY(60) - 6}}>60</span>
+                          <span className="absolute text-xs text-teal-500 font-medium text-right pr-2 w-full" style={{top: getY(ckdMetrics.avgPulsePressure) - 6}}>Avg</span>
+                          <span className="absolute text-xs text-blue-500 font-medium text-right pr-2 w-full" style={{top: getY(minPP) - 6}}>Min</span>
+                          <span className="absolute text-xs text-red-500 font-medium text-right pr-2 w-full" style={{top: getY(maxPP) - 6}}>Max</span>
+                        </div>
+                      );
+                    })()}
+
+                    {/* Center Line */}
+                    <div className="absolute left-1/2 top-0 bottom-0 w-0.5 bg-gray-900 opacity-30 z-10 pointer-events-none" style={{transform: 'translateX(-50%)'}}></div>
+                    <div className="absolute left-1/2 top-2 z-10 pointer-events-none" style={{transform: 'translateX(-50%)'}}>
+                      <div className="w-3 h-3 bg-gray-900 opacity-30 rotate-45"></div>
+                    </div>
+
+                    <div ref={pulseScrollRef} className="h-full overflow-x-auto scroll-hide flex" style={{WebkitOverflowScrolling: 'touch', cursor: 'grab'}} {...pulseDragHandlers}>
+                      <div style={{ minWidth: '50%', flexShrink: 0 }}></div>
+                      <div style={{ width: pulseChartWidth, height: '100%', flexShrink: 0 }}>
+                        <ComposedChart width={pulseChartWidth} height={200} data={chartData} margin={{ top: 10, right: 10, left: 10, bottom: 10 }}>
+                          <CartesianGrid strokeDasharray="3 3" stroke="#e5e7eb" />
+                          {nightZones.map((zone, i) => (
+                            <ReferenceArea key={`pulse-night-${i}`} x1={zone.start} x2={zone.end} fill="#818cf8" fillOpacity={0.25} />
+                          ))}
+                          <XAxis dataKey="index" hide />
+                          <YAxis domain={[30, 90]} hide />
+                          <ReferenceLine y={60} stroke="#f97316" strokeDasharray="5 5" />
+                          <ReferenceLine y={ckdMetrics.avgPulsePressure} stroke="#14b8a6" strokeWidth={1.5} />
+                          <ReferenceLine y={Math.min(...chartData.map(d => d.pulsePressure))} stroke="#3b82f6" strokeDasharray="3 3" />
+                          <ReferenceLine y={Math.max(...chartData.map(d => d.pulsePressure))} stroke="#ef4444" strokeDasharray="3 3" />
+                          <Line type="monotone" dataKey="pulsePressure" stroke="#14b8a6" strokeWidth={2} dot={false} name="PP" />
+                        </ComposedChart>
+                      </div>
+                      <div style={{ minWidth: '50%', flexShrink: 0 }}></div>
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-3 gap-3 mt-4">
+                    <div className="flex flex-col items-center p-3 rounded-2xl bg-gray-50">
+                      <div className="text-xl font-bold text-teal-500">{ckdMetrics.avgPulsePressure}</div>
+                      <div className="flex items-center gap-1 text-xs text-teal-500">
+                        <div className="w-4 h-0.5 bg-teal-500"></div>
+                        <span>Avg</span>
+                      </div>
+                    </div>
+                    <div className="flex flex-col items-center p-3 rounded-2xl bg-gray-50">
+                      <div className="text-xl font-bold text-blue-500">{Math.min(...chartData.map(d => d.pulsePressure))}</div>
+                      <div className="flex items-center gap-1 text-xs text-blue-500">
+                        <div className="w-4 h-0.5 bg-blue-500" style={{backgroundImage: 'repeating-linear-gradient(90deg, #3b82f6 0, #3b82f6 3px, transparent 3px, transparent 6px)'}}></div>
+                        <span>Min</span>
+                      </div>
+                    </div>
+                    <div className="flex flex-col items-center p-3 rounded-2xl bg-gray-50">
+                      <div className="text-xl font-bold text-red-500">{Math.max(...chartData.map(d => d.pulsePressure))}</div>
+                      <div className="flex items-center gap-1 text-xs text-red-500">
+                        <div className="w-4 h-0.5 bg-red-500" style={{backgroundImage: 'repeating-linear-gradient(90deg, #ef4444 0, #ef4444 3px, transparent 3px, transparent 6px)'}}></div>
+                        <span>Max</span>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+
+                <div>
+                  <h2 className="text-xl font-semibold text-gray-900 mb-4">Interpretation</h2>
+                  <div className={`p-5 rounded-2xl mb-6 ${ckdMetrics.avgPulsePressure <= 60 ? 'bg-green-50' : 'bg-amber-50'}`}>
+                    <div className="flex items-start gap-3">
+                      <div className={`w-8 h-8 rounded-full flex items-center justify-center flex-shrink-0 ${ckdMetrics.avgPulsePressure <= 60 ? 'bg-green-100' : 'bg-amber-100'}`}>
+                        {ckdMetrics.avgPulsePressure <= 60 ? <Check className="w-4 h-4 text-green-500" /> : <AlertTriangle className="w-4 h-4 text-amber-500" />}
+                      </div>
+                      <div>
+                        <h3 className="font-medium text-gray-900">
+                          {ckdMetrics.avgPulsePressure <= 60 ? 'Pulse Pressure Within Normal Range' : 'Pulse Pressure Worth Monitoring'}
+                        </h3>
+                        <p className="text-gray-600 mt-1 text-sm leading-relaxed">
+                          {ckdMetrics.avgPulsePressure <= 60
+                            ? `Average pulse pressure of ${ckdMetrics.avgPulsePressure} mmHg is within the normal range (40-60 mmHg), suggesting reasonable arterial compliance for her age.`
+                            : `Average pulse pressure of ${ckdMetrics.avgPulsePressure} mmHg is above the ideal threshold. This may indicate some arterial stiffening, which is common in CKD but worth monitoring.`
+                          }
+                        </p>
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className="space-y-4">
+                    <div className="p-5 rounded-2xl border border-gray-100">
+                      <h3 className="font-medium text-gray-900 mb-3">Why Pulse Pressure Matters in CKD</h3>
+                      <ul className="text-sm text-gray-500 space-y-2">
+                        <li>• Reflects arterial stiffness from vascular calcification</li>
+                        <li>• Predicts cardiovascular events in CKD</li>
+                        <li>• Associated with kidney function decline</li>
+                        <li>• Harder to treat than standard hypertension</li>
+                      </ul>
+                    </div>
+                    <div className="p-5 rounded-2xl border border-gray-100">
+                      <h3 className="font-medium text-gray-900 mb-3">Management Considerations</h3>
+                      <ul className="text-sm text-gray-500 space-y-2">
+                        <li>• ACE inhibitors/ARBs may help reduce PP</li>
+                        <li>• Phosphate control important (CKD-MBD)</li>
+                        <li>• Salt restriction especially helpful</li>
+                        <li>• Calcium and vitamin D status review</li>
+                      </ul>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            )}
+
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+const root = ReactDOM.createRoot(document.getElementById('root'));
+root.render(<BloodPressureChart />);
+  </script>
+</body>
+</html>
