@@ -77,12 +77,32 @@ export const calculateDailyData = (chartData, uniqueDates) => {
     const dayReadings = chartData.filter(d => d.date === date)
     const maxSbp = Math.max(...dayReadings.map(d => d.sbp))
     const minSbp = Math.min(...dayReadings.map(d => d.sbp))
+
+    const nightReadings = dayReadings.filter(r => r.isNight)
+    const dayTimeReadings = dayReadings.filter(r => !r.isNight)
+
+    const peakReading = dayReadings.reduce((max, r) => r.sbp > max.sbp ? r : max, dayReadings[0])
+    const lowestReading = dayReadings.reduce((min, r) => r.sbp < min.sbp ? r : min, dayReadings[0])
+
+    const atTarget = dayReadings.filter(r => r.sbp < 130 && r.dbp < 80).length
+
     return {
       date: date.slice(5),
       fullDate: date,
-      maxSbp, minSbp,
+      maxSbp,
+      minSbp,
       avgSbp: Math.round(dayReadings.reduce((a, b) => a + b.sbp, 0) / dayReadings.length),
+      avgDbp: Math.round(dayReadings.reduce((a, b) => a + b.dbp, 0) / dayReadings.length),
+      avgHr: Math.round(dayReadings.reduce((a, b) => a + b.hr, 0) / dayReadings.length),
       range: maxSbp - minSbp,
+      readings: dayReadings.length,
+      atTarget,
+      percentAtTarget: Math.round((atTarget / dayReadings.length) * 100),
+      nightAvgSbp: nightReadings.length ? Math.round(nightReadings.reduce((a, b) => a + b.sbp, 0) / nightReadings.length) : null,
+      dayAvgSbp: dayTimeReadings.length ? Math.round(dayTimeReadings.reduce((a, b) => a + b.sbp, 0) / dayTimeReadings.length) : null,
+      peakReading,
+      lowestReading,
+      highReadings: dayReadings.filter(r => r.sbp >= 160).length,
     }
   })
 }
@@ -134,6 +154,47 @@ export const calculateWeeklyData = (chartData, getWeekKey, getWeekEnd) => {
       highReadings,
     }
   }).sort((a, b) => a.weekStart.localeCompare(b.weekStart))
+}
+
+export const getDayObservations = (day) => {
+  if (!day) return []
+  const observations = []
+
+  // Peak reading
+  if (day.maxSbp >= 160) {
+    observations.push(`Peak ${day.peakReading.sbp}/${day.peakReading.dbp} at ${day.peakReading.time}`)
+  }
+
+  // High readings count
+  if (day.highReadings >= 3) {
+    observations.push(`${day.highReadings} readings at Stage 2 (≥160)`)
+  }
+
+  // Target adherence
+  if (day.percentAtTarget >= 50) {
+    observations.push('Good target adherence today')
+  } else if (day.percentAtTarget === 0 && day.readings > 2) {
+    observations.push('No readings at target (<130/80)')
+  }
+
+  // Day/night pattern
+  if (day.nightAvgSbp && day.dayAvgSbp) {
+    const dip = ((day.dayAvgSbp - day.nightAvgSbp) / day.dayAvgSbp) * 100
+    if (dip < 0) observations.push('Night BP higher than daytime')
+    else if (dip >= 10) observations.push('Good night dipping')
+  }
+
+  // Variability
+  if (day.range >= 40) {
+    observations.push(`High variability: ${day.range} mmHg range`)
+  }
+
+  // Best reading
+  if (day.minSbp < 125 && day.readings > 1) {
+    observations.push(`Best: ${day.lowestReading.sbp}/${day.lowestReading.dbp} at ${day.lowestReading.time}`)
+  }
+
+  return observations.slice(0, 4)
 }
 
 export const getWeekObservations = (week) => {

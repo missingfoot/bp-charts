@@ -2,10 +2,9 @@ import { useState } from 'react'
 import { ComposedChart, Line, XAxis, YAxis, CartesianGrid, ReferenceLine, ReferenceArea, Bar } from 'recharts'
 import { rawData } from '../../data/readings'
 import { medications } from '../../data/medications'
-import { processData, calculateHourlyData, calculateDailyData, calculateWeeklyData, calculateCKDMetrics } from '../../utils/dataProcessing'
-import { getWeekKey, getWeekEnd } from '../../utils/weekCalculations'
+import { processData, calculateHourlyData, calculateDailyData, calculateCKDMetrics } from '../../utils/dataProcessing'
 import { generateNightZones, getDayBounds, getDayBoundaryIndices, getNoonIndices, getMedicationIndices, getMedicationHours, getMedicationDates, formatDateLabel } from '../../utils/chartHelpers'
-import { WeeklySummary } from '../sidebar/WeeklySummary'
+import { DailySummary } from '../sidebar/DailySummary'
 import { ScrollableChartTab } from './ScrollableChartTab'
 
 // Process all data
@@ -13,7 +12,6 @@ const chartData = processData(rawData)
 const uniqueDates = [...new Set(rawData.map(d => d.date))]
 const hourlyData = calculateHourlyData(chartData)
 const dailyData = calculateDailyData(chartData, uniqueDates)
-const weeklyData = calculateWeeklyData(chartData, getWeekKey, getWeekEnd)
 const ckdMetrics = calculateCKDMetrics(chartData)
 const nightZones = generateNightZones(chartData)
 const dayBoundaries = getDayBoundaryIndices(chartData)
@@ -47,8 +45,7 @@ export function BloodPressureChart() {
 
   // Computed values
   const selectedBounds = mainSelectedDay ? getDayBounds(mainSelectedDay, chartData) : null
-  const currentWeekKey = centerReading ? getWeekKey(centerReading.date) : null
-  const currentWeek = weeklyData.find(w => w.weekStart === currentWeekKey)
+  const currentDay = centerReading ? dailyData.find(d => d.fullDate === centerReading.date) : null
 
   // Y-axis renderer for main chart
   const renderMainYAxis = (chartHeight) => {
@@ -122,7 +119,7 @@ export function BloodPressureChart() {
           onDaySelect={(date) => setMainSelectedDay(mainSelectedDay === date ? null : date)}
           formatDateLabel={formatDateLabel}
           showSidebar={showSidebar}
-          sidebar={<WeeklySummary week={currentWeek} medications={medications} />}
+          sidebar={<DailySummary day={currentDay} medications={medications} />}
           renderReadingDisplay={(reading) => (
             <div>
               <div className="text-gray-500 mb-1">
@@ -149,7 +146,7 @@ export function BloodPressureChart() {
           )}
           renderYAxis={renderMainYAxis}
           renderChart={(width, height) => (
-            <ComposedChart width={width} height={height} data={chartData} margin={{ top: 10, right: 10, left: 10, bottom: 10 }}>
+            <ComposedChart width={width} height={height} data={chartData} margin={{ top: 10, right: 10, left: 10, bottom: 10 }} >
               <CartesianGrid strokeDasharray="3 3" stroke="#e5e7eb" />
               {nightZones.map((zone, i) => (
                 <ReferenceArea key={`night-${i}`} x1={zone.start} x2={zone.end} fill="#818cf8" fillOpacity={0.25} />
@@ -192,7 +189,7 @@ export function BloodPressureChart() {
               <Line type="monotone" dataKey="sbp" stroke="#ef4444" strokeWidth={2} dot={false} name="Systolic" />
               <Line type="monotone" dataKey="dbp" stroke="#3b82f6" strokeWidth={2} dot={false} name="Diastolic" />
               {showHR && (
-                <Line type="monotone" dataKey="hr" stroke="#14b8a6" strokeWidth={1.5} strokeDasharray="4 2" dot={false} name="Heart Rate" />
+                <Line type="monotone" dataKey="hr" stroke="#14b8a6" strokeWidth={1.5} dot={false} name="Heart Rate" />
               )}
             </ComposedChart>
           )}
@@ -240,7 +237,7 @@ export function BloodPressureChart() {
                 onClick={() => setShowSidebar(!showSidebar)}
                 className={`hidden lg:block px-5 py-3 rounded-full text-sm font-medium transition-all ${showSidebar ? 'bg-indigo-500 text-white' : 'bg-gray-100 text-gray-600'}`}
               >
-                Weekly
+                Daily
               </button>
             </>
           }
@@ -282,7 +279,7 @@ export function BloodPressureChart() {
             </div>
           )}
           renderChart={(width, height) => (
-            <ComposedChart width={width} height={height} data={hourlyData} margin={{ top: 10, right: 10, left: 10, bottom: 10 }}>
+            <ComposedChart width={width} height={height} data={hourlyData} margin={{ top: 10, right: 10, left: 10, bottom: 10 }} >
               <CartesianGrid strokeDasharray="3 3" stroke="#e5e7eb" />
               {hourlyData.map((d, i) => (
                 (d.hour >= 23 || d.hour < 6) && <ReferenceArea key={`hour-night-${i}`} x1={i - 0.5} x2={i + 0.5} fill="#818cf8" fillOpacity={0.25} />
@@ -385,7 +382,7 @@ export function BloodPressureChart() {
             </div>
           )}
           renderChart={(width, height) => (
-            <ComposedChart width={width} height={height} data={dailyData} margin={{ top: 10, right: 10, left: 10, bottom: 10 }}>
+            <ComposedChart width={width} height={height} data={dailyData} margin={{ top: 10, right: 10, left: 10, bottom: 10 }} >
               <CartesianGrid strokeDasharray="3 3" stroke="#e5e7eb" />
               {medicationDates.map((med) =>
                 med.indices.map((index, i) => (
@@ -495,7 +492,7 @@ export function BloodPressureChart() {
           )}
           renderYAxis={renderPulseYAxis}
           renderChart={(width, height) => (
-            <ComposedChart width={width} height={height} data={chartData} margin={{ top: 10, right: 10, left: 10, bottom: 10 }}>
+            <ComposedChart width={width} height={height} data={chartData} margin={{ top: 10, right: 10, left: 10, bottom: 10 }} >
               <CartesianGrid strokeDasharray="3 3" stroke="#e5e7eb" />
               {nightZones.map((zone, i) => (
                 <ReferenceArea key={`pulse-night-${i}`} x1={zone.start} x2={zone.end} fill="#818cf8" fillOpacity={0.25} />
